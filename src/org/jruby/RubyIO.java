@@ -57,7 +57,6 @@ import jnr.constants.platform.Errno;
 import jnr.constants.platform.Fcntl;
 import jnr.constants.platform.OpenFlags;
 import jnr.constants.platform.PosixFadvise;
-import jnr.enxio.channels.NativeDeviceChannel;
 import jnr.enxio.channels.NativeSelectableChannel;
 import jnr.posix.Linux;
 import jnr.posix.POSIX;
@@ -981,7 +980,7 @@ public class RubyIO extends RubyObject implements IOEncodable, Closeable, Flusha
 
             if (fd == null) {
                 if (runtime.getPosix().isNative() && !Platform.IS_WINDOWS) {
-                    fd = new ChannelFD(new NativeDeviceChannel(fileno), runtime.getPosix(), runtime.getFilenoUtil());
+                    fd = new ChannelFD(org.jruby.util.io.ChannelFD.nativeDeviceChannel(fileno), runtime.getPosix(), runtime.getFilenoUtil());
                 } else {
                     // Native channels don't work quite right on Windows yet. Override standard io for better nonblocking support. See jruby/jruby#3625
                     switch (fileno) {
@@ -995,7 +994,7 @@ public class RubyIO extends RubyObject implements IOEncodable, Closeable, Flusha
                             fd = new ChannelFD(Channels.newChannel(runtime.getErr()), runtime.getPosix(), runtime.getFilenoUtil());
                             break;
                         default:
-                            fd = new ChannelFD(new NativeDeviceChannel(fileno), runtime.getPosix(), runtime.getFilenoUtil());
+                            fd = new ChannelFD(org.jruby.util.io.ChannelFD.nativeDeviceChannel(fileno), runtime.getPosix(), runtime.getFilenoUtil());
                             break;
                     }
                 }

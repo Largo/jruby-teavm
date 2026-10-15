@@ -1021,66 +1021,10 @@ public class RubyProcess {
         return res;
     }
 
-    private static final MethodHandle NATIVE_THREAD_SIGNAL;
-    private static final MethodHandle NATIVE_THREAD_CURRENT;
-    private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
-
-    static {
-        MethodHandle signalHandle = null;
-        MethodHandle currentHandle = null;
-
-        try {
-            // NativeThread is not public on Windows builds of Open JDK
-            Class nativeThread = Class.forName("sun.nio.ch.NativeThread");
-
-            Method signal = nativeThread.getDeclaredMethod("signal", long.class);
-            Method current = nativeThread.getDeclaredMethod("current");
-
-            signalHandle = JavaUtil.getHandleSafe(signal, RubyProcess.class, LOOKUP);
-            currentHandle = JavaUtil.getHandleSafe(current, RubyProcess.class, LOOKUP);
-        } catch (NoSuchMethodException | ClassNotFoundException e) {
-            // ignore and leave it null
-        }
-
-        NATIVE_THREAD_SIGNAL = signalHandle;
-        NATIVE_THREAD_CURRENT = currentHandle;
-
-    }
+    // TEAVM: NativeThread signal/current MethodHandles removed (no sun.nio.ch, no reflection-made handles)
 
     private static int pthreadKillable(ThreadContext context, ToIntFunction<ThreadContext> blockingCall) {
-        if (Platform.IS_WINDOWS
-                || !Options.NATIVE_PTHREAD_KILL.load()
-                || NATIVE_THREAD_SIGNAL == null
-                || NATIVE_THREAD_CURRENT == null) {
-            // Can't use pthread_kill on Windows
-            return blockingCall.applyAsInt(context);
-        }
-
-        do try {
-            final long threadID = (long) NATIVE_THREAD_CURRENT.invokeExact();
-
-            return context.getThread().executeTaskBlocking(context, blockingCall, new RubyThread.Task<ToIntFunction<ThreadContext>, Integer>() {
-
-                @Override
-                public Integer run(ThreadContext context, ToIntFunction<ThreadContext> blockingCall) {
-                    return blockingCall.applyAsInt(context);
-                }
-
-                @Override
-                public void wakeup(RubyThread thread, ToIntFunction<ThreadContext> blockingCall) {
-                    try {
-                        NATIVE_THREAD_SIGNAL.invokeExact(threadID);
-                    } catch (Throwable t) {
-                        throwException(t);
-                    }
-                }
-            });
-        } catch (InterruptedException ie) {
-            context.pollThreadEvents();
-            // try again
-        } catch (Throwable t) {
-            throwException(t);
-        } while (true);
+        return blockingCall.applyAsInt(context); // TEAVM: no pthread_kill interruption
     }
 
     private interface NonNativeErrno {

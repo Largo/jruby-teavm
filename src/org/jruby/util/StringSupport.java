@@ -94,7 +94,11 @@ public final class StringSupport {
     public static final int CR_BROKEN    = CR_7BIT | CR_VALID;
     public static final int CR_MASK      = CR_7BIT | CR_VALID;
 
-    private static final VarHandle BYTES_AS_LONGS = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());
+    // TEAVM: byteArrayViewVarHandle replaced by a plain little-endian byte loop
+    public static long readLongLE(byte[] bytes, int p) {
+        return (bytes[p] & 0xffL) | ((bytes[p + 1] & 0xffL) << 8) | ((bytes[p + 2] & 0xffL) << 16) | ((bytes[p + 3] & 0xffL) << 24)
+                | ((bytes[p + 4] & 0xffL) << 32) | ((bytes[p + 5] & 0xffL) << 40) | ((bytes[p + 6] & 0xffL) << 48) | ((bytes[p + 7] & 0xffL) << 56);
+    }
 
     public static final int TRANS_SIZE = 256;
 
@@ -438,7 +442,7 @@ public final class StringSupport {
             }
             int eend = ~LOWBITS & end;
             while (p < eend) {
-                len += countUtf8LeadBytes((long) BYTES_AS_LONGS.get(bytes, p));
+                len += countUtf8LeadBytes(readLongLE(bytes, p));
                 p += LONG_SIZE;
             }
         }

@@ -249,38 +249,7 @@ public class RubyIOBuffer extends RubyObject {
     }
 
     private static void mapFile(ThreadContext context, RubyIOBuffer buffer, ChannelFD descriptor, int size, int offset, int flags) {
-        FileChannel.MapMode protect = FileChannel.MapMode.READ_ONLY;
-        int access = 0;
-
-        if ((flags & READONLY) == READONLY) {
-            buffer.flags |= READONLY;
-        } else {
-            protect = FileChannel.MapMode.READ_WRITE;
-        }
-
-        if ((flags & PRIVATE) == PRIVATE) {
-            buffer.flags |= PRIVATE;
-            protect = FileChannel.MapMode.PRIVATE;
-        } else {
-            // This buffer refers to external buffer.
-            buffer.flags |= EXTERNAL;
-            buffer.flags |= SHARED;
-        }
-
-        if (descriptor.chFile == null) throw typeError(context, "Cannot map non-file resource: " + descriptor.ch);
-
-        ByteBuffer base;
-
-        try {
-            base = descriptor.chFile.map(protect, offset, size);
-        } catch (IOException ioe) {
-            throw Helpers.newIOErrorFromException(context.runtime, ioe);
-        }
-
-        buffer.base = base;
-        buffer.size = size;
-
-        buffer.flags |= MAPPED;
+        throw context.runtime.newNotImplementedError("IO::Buffer.map is not supported (TeaVM: no memory-mapped files)"); // TEAVM
     }
 
     public static IRubyObject map(ThreadContext context, IRubyObject self, RubyFile _file, int _size, int _offset, int _flags) {

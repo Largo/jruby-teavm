@@ -28,7 +28,7 @@ public class AtomicVariableTable {
             if((currentStamp & 0x01) != 0)
                 continue;
 
-            Object[] currentTable = (Object[]) VariableAccessor.VAR_TABLE_HANDLE.getVolatile(self);
+            Object[] currentTable = self.varTable /* TEAVM: was VarHandle.getVolatile */;
 
             if (currentTable == null || index >= currentTable.length) {
                 if (!createTableAtomic(self, currentStamp, realClass, currentTable, index, value)) continue;
@@ -53,7 +53,7 @@ public class AtomicVariableTable {
      */
     private static boolean createTableAtomic(RubyBasicObject self, byte currentStamp, RubyClass realClass, Object[] currentTable, int index, Object value) {
         // try to acquire exclusive access to the varTable field
-        if (!VariableAccessor.STAMP_HANDLE.compareAndSet(self, currentStamp, ++currentStamp)) {
+        if (!VariableAccessor.casStamp(self, /* TEAVM: was VarHandle.compareAndSet */ currentStamp, ++currentStamp)) {
             return false;
         }
 
@@ -70,7 +70,7 @@ public class AtomicVariableTable {
 
         newTable[index] = value;
 
-        VariableAccessor.VAR_TABLE_HANDLE.setRelease(self, newTable);
+        self.varTable = newTable; // TEAVM: was VarHandle.setRelease
 
         // release exclusive access
         self.varTableStamp = (byte) (currentStamp + 1);
@@ -91,7 +91,7 @@ public class AtomicVariableTable {
     private static boolean updateTableAtomic(RubyBasicObject self, byte currentStamp, Object[] currentTable, int index, Object value) {
         // shared access to varTable field.
         currentTable[index] = value;
-        VarHandle.fullFence();
+        // TEAVM: VarHandle.fullFence() removed (single-threaded)
 
         // validate stamp. redo on concurrent modification
         return self.varTableStamp == currentStamp;

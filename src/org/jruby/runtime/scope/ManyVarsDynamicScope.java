@@ -29,17 +29,7 @@ public class ManyVarsDynamicScope extends DynamicScope {
     // Our values holder (name of variables are kept in staticScope)
     private IRubyObject[] variableValues;
 
-    public static final MethodHandle CONSTRUCTOR;
-    static {
-        try {
-            // use lookup() to avoid IllegalAccessException with JRuby embed
-            CONSTRUCTOR = MethodHandles.lookup()
-                    .findConstructor(ManyVarsDynamicScope.class, MethodType.methodType(void.class, StaticScope.class, DynamicScope.class))
-                    .asType(MethodType.methodType(DynamicScope.class, StaticScope.class, DynamicScope.class));
-        } catch (Exception e) {
-            throw new RuntimeException("BUG: could not initialize constructor handle", e);
-        }
-    }
+    // TEAVM: CONSTRUCTOR MethodHandle removed (StaticScope.construct calls the constructor directly)
 
     public ManyVarsDynamicScope(StaticScope staticScope, DynamicScope parent) {
         super(staticScope, parent);

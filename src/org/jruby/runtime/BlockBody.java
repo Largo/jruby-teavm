@@ -68,10 +68,10 @@ public abstract class BlockBody {
         final MethodHandle testBlockBody = this.testBlockBody;
         if (testBlockBody != null) return testBlockBody;
 
-        return this.testBlockBody = Binder.from(boolean.class, ThreadContext.class, Block.class).drop(0).append(this).invoke(TEST_BLOCK_BODY);
+        throw new UnsupportedOperationException("method handles are not available (TeaVM build)"); // TEAVM: invokedynamic only
     }
 
-    private static final MethodHandle TEST_BLOCK_BODY = Binder.from(boolean.class, Block.class, BlockBody.class).invokeStaticQuiet(MethodHandles.lookup(), BlockBody.class, "testBlockBody");
+    // TEAVM: TEST_BLOCK_BODY MethodHandle removed
 
     public static boolean testBlockBody(Block block, BlockBody body) {
         return block.getBody() == body;

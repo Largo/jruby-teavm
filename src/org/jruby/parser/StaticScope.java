@@ -64,7 +64,6 @@ import org.jruby.runtime.Helpers;
 import org.jruby.runtime.Signature;
 import org.jruby.runtime.ThreadContext;
 import org.jruby.runtime.builtin.IRubyObject;
-import org.jruby.runtime.scope.DynamicScopeGenerator;
 import org.jruby.runtime.scope.ManyVarsDynamicScope;
 
 import static org.jruby.api.Convert.asSymbol;
@@ -204,35 +203,9 @@ public class StaticScope implements Serializable, Cloneable {
     }
 
     public DynamicScope construct(DynamicScope parent) {
-        MethodHandle constructor = this.constructor;
-
-        if (constructor == null) constructor = acquireConstructor();
-
-        try {
-            return (DynamicScope) constructor.invokeExact(this, parent);
-        } catch (Throwable e) {
-            Helpers.throwException(e);
-            return null; // not reached
-        }
-    }
-
-    private synchronized MethodHandle acquireConstructor() {
-        // check again
-        MethodHandle constructor = this.constructor;
-
-        if (constructor != null) return constructor;
-
-        int numberOfVariables = getNumberOfVariables();
-
-        if (numberOfVariables > MAX_SPECIALIZED_SIZE) {
-            constructor = ManyVarsDynamicScope.CONSTRUCTOR;
-        } else {
-            constructor = DynamicScopeGenerator.generate(numberOfVariables);
-        }
-
-        this.constructor = constructor;
-
-        return constructor;
+        // TEAVM: no runtime-generated specialized scope classes (DynamicScopeGenerator) and no MethodHandle;
+        // the general array-backed scope works for any number of variables.
+        return new ManyVarsDynamicScope(this, parent);
     }
 
     public IRScope getIRScope() {

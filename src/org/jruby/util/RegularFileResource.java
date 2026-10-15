@@ -3,7 +3,6 @@ package org.jruby.util;
 import java.nio.channels.SeekableByteChannel;
 import jnr.constants.platform.Errno;
 import jnr.constants.platform.Fcntl;
-import jnr.enxio.channels.NativeDeviceChannel;
 import jnr.posix.FileStat;
 import jnr.posix.POSIX;
 import java.io.File;
@@ -139,10 +138,8 @@ class RegularFileResource implements FileResource {
             // returns false for existing but broken symlink. So, we try without the existence check, but in the
             // try-catch block.
             // MRI behavior: symlink? on broken symlink should return true.
-            BasicFileAttributes attrs = Files.readAttributes(file.toPath(), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-
-            return attrs != null && attrs.isSymbolicLink();
-        } catch (SecurityException|IOException|UnsupportedOperationException ex) {
+            return false; // TEAVM: no symlinks in TeaVM's virtual file system (and no File.toPath)
+        } catch (SecurityException|UnsupportedOperationException ex) {
             return false;
         }
     }
@@ -218,7 +215,7 @@ class RegularFileResource implements FileResource {
             int fd = posix.open(absolutePath(), modeFlags.getFlags(), perm);
             if (fd < 0) throwFromErrno(posix.errno());
             posix.fcntlInt(fd, Fcntl.F_SETFD, posix.fcntl(fd, Fcntl.F_GETFD) | FcntlLibrary.FD_CLOEXEC);
-            return new NativeDeviceChannel(fd, true);
+            return org.jruby.util.io.ChannelFD.nativeDeviceChannel(fd, true);
         }
 
         if (modeFlags.isCreate()) {
@@ -281,14 +278,11 @@ class RegularFileResource implements FileResource {
                     addAppendChannel = true;
                 }
 
-                fileChannel = Files.newByteChannel(file.toPath(), flags.toOpenOptions(!addAppendChannel, true));
-            } catch (IOException ioe) {
-                // try without truncate if it is a pipe or fifo that can't be truncated (we only care about illegal seek).
-                if (flags.isTruncate() && "Illegal seek".equals(ioe.getMessage())) {
-                    fileChannel = Files.newByteChannel(file.toPath(), flags.toOpenOptions(!addAppendChannel, false));
-                } else {
-                    throw ioe;
-                }
+                // TEAVM: no Files.newByteChannel/File.toPath; RandomAccessFileChannel handles append itself
+                addAppendChannel = false;
+                fileChannel = org.jruby.util.io.RandomAccessFileChannel.open(file, flags);
+            } catch (FileNotFoundException ioe) {
+                throw ioe;
             }
         }
         catch (FileNotFoundException ex) {

@@ -146,13 +146,8 @@ final class NullDeviceResource implements FileResource {
          * we need manual seeking.
          */
         try{
-            if (flags.isWritable() && !flags.isReadable()) {
-                FileOutputStream fos = new FileOutputStream(file, flags.isAppendable());
-                fileChannel = fos.getChannel();
-            } else {
-                RandomAccessFile raf = new RandomAccessFile(file, flags.toJavaModeString());
-                fileChannel = raf.getChannel();
-            }
+            // TEAVM: no getChannel(); use a RandomAccessFile-backed channel
+            fileChannel = org.jruby.util.io.RandomAccessFileChannel.open(file, flags);
         }
         catch (FileNotFoundException ex) {
             throw mapFileNotFoundOnGetChannel(this, ex);

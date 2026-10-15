@@ -25,21 +25,7 @@ import static org.jruby.api.Create.newString;
 import static org.jruby.api.Warn.warn;
 
 public class TraceEventManager {
-    private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
-    public static final MethodHandle TRACE_ON = Binder
-            .from(void.class, ThreadContext.class, IRubyObject.class, RubyEvent.class, String.class, String.class, int.class)
-            .invokeStaticQuiet(LOOKUP, IRRuntimeHelpers.class, "callTrace");
-    public static final MethodHandle TRACE_OFF = Binder
-            .from(void.class, ThreadContext.class, IRubyObject.class, RubyEvent.class, String.class, String.class, int.class)
-            .drop(1, 5)
-            .identity();
-    public static final MethodHandle B_TRACE_ON = Binder
-            .from(void.class, ThreadContext.class, Block.class, RubyEvent.class, String.class, String.class, int.class)
-            .invokeStaticQuiet(LOOKUP, IRRuntimeHelpers.class, "callTrace");
-    public static final MethodHandle B_TRACE_OFF = Binder
-            .from(void.class, ThreadContext.class, Block.class, RubyEvent.class, String.class, String.class, int.class)
-            .drop(1, 5)
-            .identity();
+    // TEAVM: TRACE_ON/TRACE_OFF MethodHandles and the MutableCallSites removed (only JIT-compiled code links to them)
 
     private static final EventHook[] EMPTY_HOOKS = new EventHook[0];
 
@@ -48,8 +34,6 @@ public class TraceEventManager {
     private boolean hasEventHooks;
     private final CallTraceFuncHook callTraceFuncHook = new CallTraceFuncHook(null);
 
-    private final MutableCallSite callTrace = new MutableCallSite(TRACE_OFF);
-    private final MutableCallSite bcallTrace = new MutableCallSite(B_TRACE_OFF);
 
     public TraceEventManager(Ruby runtime) {
         this.runtime = runtime;
@@ -119,28 +103,28 @@ public class TraceEventManager {
 
     private void enableTraceSites(EventHook hook) {
         if (hook.isInterestedInEvent(RubyEvent.CALL) || hook.isInterestedInEvent(RubyEvent.RETURN)) {
-            callTrace.setTarget(TRACE_ON);
+            // TEAVM: callTrace.setTarget removed
         }
 
         if (hook.isInterestedInEvent(RubyEvent.B_CALL) || hook.isInterestedInEvent(RubyEvent.B_RETURN)) {
-            bcallTrace.setTarget(B_TRACE_ON);
+            // TEAVM: bcallTrace.setTarget removed
         }
     }
 
     private void disableTraceSites(EventHook hook) {
         if (hook.isInterestedInEvent(RubyEvent.CALL) || hook.isInterestedInEvent(RubyEvent.RETURN)) {
-            callTrace.setTarget(TRACE_OFF);
+            // TEAVM: callTrace.setTarget removed
         }
 
         if (hook.isInterestedInEvent(RubyEvent.B_CALL) || hook.isInterestedInEvent(RubyEvent.B_RETURN)) {
-            bcallTrace.setTarget(B_TRACE_OFF);
+            // TEAVM: bcallTrace.setTarget removed
         }
     }
 
     private void disableTraceSites() {
-        callTrace.setTarget(TRACE_OFF);
+        // TEAVM: callTrace.setTarget removed
 
-        bcallTrace.setTarget(B_TRACE_OFF);
+        // TEAVM: bcallTrace.setTarget removed
     }
 
     public void setTraceFunction(RubyProc traceFunction) {
@@ -200,13 +184,7 @@ public class TraceEventManager {
         }
     }
 
-    public MutableCallSite getCallReturnSite() {
-        return callTrace;
-    }
-
-    public MutableCallSite getBCallBReturnSite() {
-        return bcallTrace;
-    }
+    // TEAVM: getCallReturnSite/getBCallBReturnSite removed (JIT only)
 
     public boolean hasEventHooks() {
         return hasEventHooks;

@@ -1874,11 +1874,7 @@ public class IRRuntimeHelpers {
         if (method.maybeUsingRefinements()) method.getStaticScope().captureParentRefinements(context);
 
         DynamicMethod newMethod;
-        if (instanceConfig(context).getCompileMode() == RubyInstanceConfig.CompileMode.OFF) {
-            newMethod = new InterpretedIRMethod(method, Visibility.PUBLIC, rubyClass);
-        } else {
-            newMethod = new MixedModeIRMethod(method, Visibility.PUBLIC, rubyClass);
-        }
+        newMethod = new InterpretedIRMethod(method, Visibility.PUBLIC, rubyClass); // TEAVM: interpreter only
 
         rubyClass.addMethod(context, id, newMethod);
         if (!rubyClass.isRefinement()) obj.callMethod(context, "singleton_method_added", method.getName());
@@ -1942,8 +1938,7 @@ public class IRRuntimeHelpers {
 
         if (method.maybeUsingRefinements()) method.getStaticScope().captureParentRefinements(context);
 
-        DynamicMethod newMethod = instanceConfig(context).getCompileMode() == RubyInstanceConfig.CompileMode.OFF ?
-            new InterpretedIRMethod(method, newVisibility, rubyClass) : new MixedModeIRMethod(method, newVisibility, rubyClass);
+        DynamicMethod newMethod = new InterpretedIRMethod(method, newVisibility, rubyClass); // TEAVM: interpreter only
 
         Helpers.addInstanceMethod(rubyClass, methodName, newMethod, currVisibility, context);
     }

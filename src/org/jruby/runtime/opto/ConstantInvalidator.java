@@ -7,7 +7,7 @@ import java.util.List;
 /**
  * A validator specific to how we manage Ruby constants.
  */
-public class ConstantInvalidator extends SwitchPointInvalidator {
+public class ConstantInvalidator extends ObjectIdentityInvalidator { // TEAVM: was SwitchPointInvalidator (no java.lang.invoke.SwitchPoint)
     private final Caches caches;
 
     public ConstantInvalidator(Caches caches) {

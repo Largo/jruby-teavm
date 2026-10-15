@@ -102,7 +102,7 @@ public class Parser {
             boolean requiresClosing = false;
             RubyIO io;
             if (in instanceof FileInputStream) {
-                io = new RubyFile(runtime, fileName, ((FileInputStream) in).getChannel());
+                requiresClosing = true; io = RubyIO.newIO(runtime, Channels.newChannel(in)); // TEAVM: no FileInputStream.getChannel;
             } else {
                 requiresClosing = true;
                 io = RubyIO.newIO(runtime, Channels.newChannel(in));
@@ -167,7 +167,7 @@ public class Parser {
             boolean requiresClosing = false;
             RubyIO io;
             if (content instanceof FileInputStream) {
-                io = new RubyFile(runtime, file, ((FileInputStream) content).getChannel());
+                requiresClosing = true; io = RubyIO.newIO(runtime, Channels.newChannel(content)); // TEAVM: no FileInputStream.getChannel;
             } else {
                 requiresClosing = true;
                 io = RubyIO.newIO(runtime, Channels.newChannel(content));

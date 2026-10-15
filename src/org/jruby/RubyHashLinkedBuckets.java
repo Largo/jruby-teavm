@@ -145,16 +145,7 @@ public class RubyHashLinkedBuckets extends RubyHash {
     @SuppressWarnings("unused")
     private volatile short iteratorCount;
 
-    private static final VarHandle ITERATOR_UPDATER;
-    static {
-        VarHandle iterUp;
-        try {
-            iterUp = MethodHandles.lookup().findVarHandle(RubyHashLinkedBuckets.class, "iteratorCount", short.class);
-        } catch (NoSuchFieldException | IllegalAccessException e) {
-            throw new RuntimeException(e);
-        }
-        ITERATOR_UPDATER = iterUp;
-    }
+    // TEAVM: ITERATOR_UPDATER VarHandle removed; plain field updates below
 
     RubyHashLinkedBuckets(Ruby runtime, RubyClass klass, RubyHash other) {
         super(runtime, klass, true, 0);
@@ -1397,11 +1388,11 @@ public class RubyHashLinkedBuckets extends RubyHash {
     }
 
     private void iteratorEntry() {
-        ITERATOR_UPDATER.getAndAdd(this, (short) 1);
+        iteratorCount++; // TEAVM: was VarHandle.getAndAdd
     }
 
     private void iteratorExit() {
-        ITERATOR_UPDATER.getAndAdd(this, (short) -1);
+        iteratorCount--; // TEAVM: was VarHandle.getAndAdd
     }
 
     private void iteratorVisitAll(ThreadContext context, VisitorWithStateI visitor) {

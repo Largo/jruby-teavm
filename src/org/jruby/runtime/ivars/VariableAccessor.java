@@ -52,24 +52,11 @@ public abstract class VariableAccessor {
     /** the "real" class associated with this variable */
     protected final RubyClass realClass;
 
-    static final VarHandle VAR_TABLE_HANDLE;
-    static final VarHandle STAMP_HANDLE;
-    static {
-        VarHandle vth;
-        try {
-            vth = MethodHandles.lookup().findVarHandle(RubyBasicObject.class, "varTable", Object[].class);
-        } catch (Throwable throwable) {
-            throw new ExceptionInInitializerError(throwable);
-        }
-        VAR_TABLE_HANDLE = vth;
-
-        VarHandle sh;
-        try {
-            sh = MethodHandles.lookup().findVarHandle(RubyBasicObject.class, "varTableStamp", byte.class);
-        } catch (Throwable throwable) {
-            throw new ExceptionInInitializerError(throwable);
-        }
-        STAMP_HANDLE = sh;
+    // TEAVM: VAR_TABLE_HANDLE/STAMP_HANDLE VarHandles replaced by plain field access
+    static boolean casStamp(RubyBasicObject self, byte expected, byte update) {
+        if (self.varTableStamp != expected) return false;
+        self.varTableStamp = update;
+        return true;
     }
 
     /**

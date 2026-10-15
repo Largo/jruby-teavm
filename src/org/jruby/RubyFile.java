@@ -387,15 +387,7 @@ public class RubyFile extends RubyIO implements EncodingCapable {
     }
 
     public static final FileTime getBirthtimeWithNIO(String pathString) {
-        // FIXME: birthtime is in stat, so we should use that if platform supports it (#2152)
-        Path path = Paths.get(pathString);
-        PosixFileAttributeView view = Files.getFileAttributeView(path, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
-        try {
-            if (view != null) return view.readAttributes().creationTime();
-        } catch (IOException ioe) {
-            // ignore, just fall back on ctime
-        }
-        return null;
+        return null; // TEAVM: no PosixFileAttributeView; callers fall back on ctime
     }
 
     @JRubyMethod

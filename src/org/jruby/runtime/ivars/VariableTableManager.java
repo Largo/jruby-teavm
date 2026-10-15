@@ -211,31 +211,7 @@ public class VariableTableManager {
      * This is internal API, don't call this directly if you aren't in the JRuby codebase, it may change
      */
     public void requestFieldStorage(DirectFieldConfiguration config) {
-        try {
-            Class<? extends Reified> reifiedClass = realClass.reifiedClass();
-            Class<?> fieldType = reifiedClass.getField(config.name).getType();
-            if (fieldType != config.fieldType) {
-                throw typeError(realClass.getClassRuntime().getCurrentContext(), "java_field " + config.name + " has incorrectly specified types for @ivar mapping");
-            }
-            
-            // by default, unwrap if it's not assignable to IRO
-            boolean unwrap = config.unwrap == null ? !fieldType.isAssignableFrom(IRubyObject.class) : config.unwrap.booleanValue();
-            Class<?> unwrapType = config.unwrapType == null ? fieldType : config.unwrapType;
-            if (unwrap && !fieldType.isAssignableFrom(unwrapType)) {
-                throw typeError(realClass.getClassRuntime().getCurrentContext(), config.name + " has incorrectly specified unwrap type for @ivar mapping: type is incompatible");
-            }
-            
-            getVariableAccessorForJavaMappedVar("@" + config.name,
-                    unwrap,
-                    fieldType,
-                    unwrapType,
-                    RubyObjectSpecializer.LOOKUP.findGetter(reifiedClass, config.name, fieldType),
-                    RubyObjectSpecializer.LOOKUP.findSetter(reifiedClass, config.name, fieldType));
-        } catch (NoSuchFieldException e) {
-            throw nameError(realClass.getClassRuntime().getCurrentContext(), "java_field " + config.name + " was marked for @ivar mapping, but wasn't found (was the class reifed already?)", config.name);
-        } catch (IllegalAccessException e) {
-            throw realClass.getClassRuntime().newSecurityError("Error in accessing java_field " +config.name+ ": " + e.getMessage());
-        }
+        throw org.jruby.util.Unsupported.feature("java_field storage (reified classes)"); // TEAVM: no MethodHandles.Lookup
     }
 
     /**
@@ -454,13 +430,13 @@ public class VariableTableManager {
                 if((oldStamp & 0x01) == 1)
                     continue;
                 // acquire exclusive write mode
-                if(!VariableAccessor.STAMP_HANDLE.compareAndSet(self, oldStamp, ++oldStamp))
+                if(!VariableAccessor.casStamp(self, /* TEAVM: was VarHandle.compareAndSet */ oldStamp, ++oldStamp))
                     continue;
 
-                Object[] currentTable = (Object[]) VariableAccessor.VAR_TABLE_HANDLE.getVolatile(self);
+                Object[] currentTable = self.varTable /* TEAVM: was VarHandle.getVolatile */;
                 Object[] newTable = makeSyncedTable(currentTable,otherVars, idIndex);
 
-                VariableAccessor.VAR_TABLE_HANDLE.setRelease(self, newTable);
+                self.varTable = newTable; // TEAVM: was VarHandle.setRelease
 
                 // release write mode
                 self.varTableStamp = (byte) (oldStamp+1);
@@ -666,10 +642,7 @@ public class VariableTableManager {
      */
     final Function<Integer, VariableAccessor> makeRawFieldAccessorBuilder(String name, boolean unwrap,Class<?> unwrapType, Class<?> fieldType, MethodHandle getter, MethodHandle setter)
     {
-        return (newIndex) -> {
-            fieldVariables += 1;
-            return new RawFieldVariableAccessor(realClass, unwrap, unwrapType, fieldType, name, newIndex, realClass.id, getter, setter);
-        };
+        throw org.jruby.util.Unsupported.feature("field-backed instance variables (reified classes)"); // TEAVM: MethodHandle accessors
     }
 
     /**
@@ -677,10 +650,7 @@ public class VariableTableManager {
      */
     final Function<Integer, VariableAccessor> makeRubyFieldAccessorBuilder(String name, MethodHandle getter, MethodHandle setter)
     {
-        return (newIndex) -> {
-            fieldVariables += 1;
-            return new FieldVariableAccessor(realClass, name, newIndex, realClass.id, getter, setter);
-        };
+        throw org.jruby.util.Unsupported.feature("field-backed instance variables (reified classes)"); // TEAVM: MethodHandle accessors
     }
 
     /**

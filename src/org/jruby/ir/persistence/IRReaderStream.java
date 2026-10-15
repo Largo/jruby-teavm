@@ -73,7 +73,7 @@ public class IRReaderStream implements IRReaderDecoder, IRPersistenceValues {
 
     private static ByteBuffer readingIntoBuffer(File file) {
         try {
-            return ByteBuffer.wrap(Files.readAllBytes(file.toPath()));
+            return ByteBuffer.wrap(Files.readAllBytes(java.nio.file.Paths.get(file.getPath())) /* TEAVM: no File.toPath */);
         } catch (IOException e) {
             Logger.getLogger(IRReaderStream.class.getName()).log(Level.SEVERE, null, e);
         }

@@ -1,7 +1,6 @@
 package org.jruby.util.io;
 
 import jnr.constants.platform.Errno;
-import jnr.enxio.channels.NativeDeviceChannel;
 import jnr.enxio.channels.NativeSelectableChannel;
 import jnr.posix.FileStat;
 import jnr.posix.POSIX;
@@ -73,7 +72,7 @@ public class ChannelFD implements Closeable {
         if (realFileno != -1 && !Platform.IS_WINDOWS) {
             // real file descriptors, so we can dup directly
             // TODO: investigate how badly this might damage JVM streams (prediction: not badly)
-            return new ChannelFD(new NativeDeviceChannel(posix.dup(realFileno)), posix, filenoUtil);
+            return new ChannelFD(org.jruby.util.io.ChannelFD.nativeDeviceChannel(posix.dup(realFileno)), posix, filenoUtil);
         }
 
         // TODO: not sure how well this combines native and non-native streams
@@ -192,6 +191,18 @@ public class ChannelFD implements Closeable {
                 isNativeFile = true;
             }
         }
+    }
+
+    /**
+     * TEAVM: native descriptor channels (jnr-enxio NativeDeviceChannel) need jnr-ffi and real file
+     * descriptors, which do not exist in the browser.
+     */
+    public static Channel nativeDeviceChannel(int fd) {
+        throw org.jruby.util.Unsupported.feature("native file descriptors");
+    }
+
+    public static Channel nativeDeviceChannel(int fd, boolean closeOnExec) {
+        throw org.jruby.util.Unsupported.feature("native file descriptors");
     }
 
     public Channel ch;

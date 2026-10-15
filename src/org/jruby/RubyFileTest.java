@@ -193,9 +193,8 @@ public class RubyFileTest {
         // fallback to NIO2 to support more platforms
         if (file1.exists() && file2.exists()) {
             try {
-                Path canon1 = new File(file1.absolutePath()).getCanonicalFile().toPath();
-                Path canon2 = new File(file2.absolutePath()).getCanonicalFile().toPath();
-                return asBoolean(context, Files.isSameFile(canon1, canon2));
+                // TEAVM: no File.toPath/Files.isSameFile; compare canonical paths
+                return asBoolean(context, new File(file1.absolutePath()).getCanonicalPath().equals(new File(file2.absolutePath()).getCanonicalPath()));
             } catch (IOException canonicalizationError) {
                 // fall through
             }

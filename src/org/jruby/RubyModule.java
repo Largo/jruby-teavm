@@ -397,7 +397,7 @@ public class RubyModule extends RubyObject {
     public Map<String, ConstantEntry> getConstantMapForWrite() {
         Map<String, ConstantEntry> constants = this.constants;
         if (constants == null) {
-            if (!CONSTANTS_HANDLE.compareAndSet(this, null, constants = new ConcurrentHashMap<>(2, 0.9f, 1))) {
+            if (!(this.constants == null && (this.constants = (constants = new ConcurrentHashMap<>(2, 0.9f, 1))) != null)/* TEAVM: was VarHandle.compareAndSet */) {
                 constants = this.constants;
             }
         }
@@ -417,7 +417,7 @@ public class RubyModule extends RubyObject {
     protected Map<String, Autoload> getAutoloadMapForWrite() {
         Map<String, Autoload> autoloads = this.autoloads;
         if (autoloads == null) {
-            if (!AUTOLOADS_HANDLE.compareAndSet(this, null, autoloads = new ConcurrentHashMap<>(2, 0.9f, 1))) {
+            if (!(this.autoloads == null && (this.autoloads = (autoloads = new ConcurrentHashMap<>(2, 0.9f, 1))) != null)/* TEAVM: was VarHandle.compareAndSet */) {
                 autoloads = this.autoloads;
             }
         }
@@ -432,7 +432,7 @@ public class RubyModule extends RubyObject {
     protected RubyClass.RubyClassSet getIncludingHierarchiesForWrite() {
         RubyClass.RubyClassSet includingHierarchies = this.includingHierarchies;
         if (includingHierarchies == null) {
-            if (!INCLUDING_HIERARCHIES_HANDLE.compareAndSet(this, null, includingHierarchies = new RubyClass.WeakRubyClassSet(4))) {
+            if (!(this.includingHierarchies == null && (this.includingHierarchies = (includingHierarchies = new RubyClass.WeakRubyClassSet(4))) != null)/* TEAVM: was VarHandle.compareAndSet */) {
                 includingHierarchies = this.includingHierarchies;
             }
         }
@@ -451,9 +451,7 @@ public class RubyModule extends RubyObject {
     }
 
     protected final MethodHandle newIdTest() {
-        return Binder.from(boolean.class, ThreadContext.class, IRubyObject.class)
-                .insert(2, id)
-                .invoke(testModuleMatch);
+        throw new UnsupportedOperationException("method handles are not available (TeaVM build)"); // TEAVM: invokedynamic only
     }
 
     /** separate path for MetaClass construction
@@ -562,7 +560,7 @@ public class RubyModule extends RubyObject {
     private Set<ClassProvider> getClassProvidersForWrite() {
         Set<ClassProvider> classProviders = this.classProviders;
         if (classProviders == null) {
-            if (!CLASS_PROVIDERS_HANDLE.compareAndSet(this, null, classProviders = new CopyOnWriteArraySet<ClassProvider>())) {
+            if (!(this.classProviders == null && (this.classProviders = (classProviders = new CopyOnWriteArraySet<ClassProvider>())) != null)/* TEAVM: was VarHandle.compareAndSet */) {
                 classProviders = this.classProviders;
             }
         }
@@ -654,7 +652,7 @@ public class RubyModule extends RubyObject {
     public Map<String, DynamicMethod> getMethodsForWrite() {
         Map<String, DynamicMethod> methods = this.methods;
         if (methods == null) {
-            if (!METHODS_HANDLE.compareAndSet(this, null, methods = new ConcurrentHashMap<>(2, 0.9f, 1))) {
+            if (!(this.methods == null && (this.methods = (methods = new ConcurrentHashMap<>(2, 0.9f, 1))) != null)/* TEAVM: was VarHandle.compareAndSet */) {
                 methods = this.methods;
             }
         }
@@ -1048,7 +1046,7 @@ public class RubyModule extends RubyObject {
     RefinementStore getRefinementStoreForWrite() {
         RefinementStore refinementStore = this.refinementStore;
         if (refinementStore == null) {
-            if (!REFINEMENT_STORE_HANDLE.compareAndSet(this, null, refinementStore = new RefinementStore())) {
+            if (!(this.refinementStore == null && (this.refinementStore = (refinementStore = new RefinementStore())) != null)/* TEAVM: was VarHandle.compareAndSet */) {
                 refinementStore = this.refinementStore;
             }
         }
@@ -1539,27 +1537,12 @@ public class RubyModule extends RubyObject {
     }
 
     public static TypePopulator loadPopulatorFor(Class<?> type) {
-        if (Options.DEBUG_FULLTRACE.load()) {
-            // we want non-generated invokers or need full traces, use default (slow) populator
-            LOG.debug("trace mode, using default populator");
-        } else {
-            try {
-                String qualifiedName = Constants.GENERATED_PACKAGE + type.getCanonicalName().replace('.', '$');
-                String fullName = qualifiedName + AnnotationBinder.POPULATOR_SUFFIX;
-                String fullPath = fullName.replace('.', '/') + ".class";
-                if (LOG.isDebugEnabled()) LOG.debug("looking for populator " + fullName);
-
-                if (Ruby.getClassLoader().getResource(fullPath) == null) {
-                    LOG.debug("could not find it, using default populator");
-                } else {
-                    return (TypePopulator) Class.forName(fullName).getConstructor().newInstance();
-                }
-            } catch (Throwable ex) {
-                if (LOG.isDebugEnabled()) LOG.debug("could not find populator, using default (" + ex + ')');
-            }
-        }
-
-        return new TypePopulator.ReflectiveTypePopulator(type);
+        // TEAVM: no getResource/Class.forName lookup and no reflective (runtime-codegen) fallback; populators
+        // are pregenerated at build time and found through a static PopulatorRegistry (via ServiceLoader).
+        String fullName = Constants.GENERATED_PACKAGE + type.getName().replace('.', '$') + AnnotationBinder.POPULATOR_SUFFIX;
+        TypePopulator populator = org.jruby.anno.PopulatorRegistry.lookup(fullName);
+        if (populator == null) throw new UnsupportedOperationException("no pregenerated populator " + fullName + " (not part of this TeaVM build)");
+        return populator;
     }
 
     @Deprecated(since = "10.0.0.0")
@@ -5928,7 +5911,7 @@ public class RubyModule extends RubyObject {
     private Map<String,IRubyObject> getClassVariablesForWrite() {
         Map<String, IRubyObject> classVariables = this.classVariables;
         if ( classVariables == null ) {
-            if (!CLASSVARS_HANDLE.compareAndSet(this, null, classVariables = new ConcurrentHashMap<String, IRubyObject>(4, 0.75f, 2))) {
+            if (!(this.classVariables == null && (this.classVariables = (classVariables = new ConcurrentHashMap<String, IRubyObject>(4, 0.75f, 2))) != null)/* TEAVM: was VarHandle.compareAndSet */) {
                 classVariables = this.classVariables;
             }
         }
@@ -6474,7 +6457,7 @@ public class RubyModule extends RubyObject {
 
     @SuppressWarnings("unchecked")
     private volatile Map<String, ConstantEntry> constants;
-    private static final VarHandle CONSTANTS_HANDLE;
+    // TEAVM: VarHandle CONSTANTS_HANDLE removed
 
     public interface SourceLocation {
         String getFile();
@@ -6791,15 +6774,15 @@ public class RubyModule extends RubyObject {
     }
 
     private volatile Map<String, Autoload> autoloads;
-    private static final VarHandle AUTOLOADS_HANDLE;
+    // TEAVM: VarHandle AUTOLOADS_HANDLE removed
     protected volatile Map<String, DynamicMethod> methods;
-    private static final VarHandle METHODS_HANDLE;
+    // TEAVM: VarHandle METHODS_HANDLE removed
     protected Map<String, CacheEntry> cachedMethods;
     protected int generation;
     protected Integer generationObject;
 
     protected volatile RubyClass.RubyClassSet includingHierarchies;
-    private static final VarHandle INCLUDING_HIERARCHIES_HANDLE;
+    // TEAVM: VarHandle INCLUDING_HIERARCHIES_HANDLE removed
 
     /**
      * Where are the methods of this module/class located?
@@ -6813,19 +6796,9 @@ public class RubyModule extends RubyObject {
     // ClassProviders return Java class/module (in #defineOrGetClassUnder and
     // #defineOrGetModuleUnder) when class/module is opened using colon syntax.
     private transient volatile Set<ClassProvider> classProviders;
-    private static final VarHandle CLASS_PROVIDERS_HANDLE;
+    // TEAVM: VarHandle CLASS_PROVIDERS_HANDLE removed
 
-    static {
-        try {
-            CONSTANTS_HANDLE = MethodHandles.lookup().findVarHandle(RubyModule.class, "constants", Map.class);
-            AUTOLOADS_HANDLE = MethodHandles.lookup().findVarHandle(RubyModule.class, "autoloads", Map.class);
-            METHODS_HANDLE = MethodHandles.lookup().findVarHandle(RubyModule.class, "methods", Map.class);
-            INCLUDING_HIERARCHIES_HANDLE = MethodHandles.lookup().findVarHandle(RubyModule.class, "includingHierarchies", RubyClass.RubyClassSet.class);
-            CLASS_PROVIDERS_HANDLE = MethodHandles.lookup().findVarHandle(RubyModule.class, "classProviders", Set.class);
-        } catch (NoSuchFieldException | IllegalAccessException e) {
-            throw new RuntimeException(e);
-        }
-    }
+    // TEAVM: VarHandle static initializer removed
 
     // superClass may be null.
     protected RubyClass superClass;
@@ -6833,19 +6806,12 @@ public class RubyModule extends RubyObject {
     protected ClassIndex classIndex = ClassIndex.NO_INDEX;
 
     private volatile Map<String, IRubyObject> classVariables;
-    private static final VarHandle CLASSVARS_HANDLE;
+    // TEAVM: VarHandle CLASSVARS_HANDLE removed
 
     volatile RefinementStore refinementStore;
-    private static final VarHandle REFINEMENT_STORE_HANDLE;
+    // TEAVM: VarHandle REFINEMENT_STORE_HANDLE removed
 
-    static {
-        try {
-            CLASSVARS_HANDLE = MethodHandles.lookup().findVarHandle(RubyModule.class, "classVariables", Map.class);
-            REFINEMENT_STORE_HANDLE = MethodHandles.lookup().findVarHandle(RubyModule.class, "refinementStore", RefinementStore.class);
-        } catch (NoSuchFieldException | IllegalAccessException e) {
-            throw new RuntimeException(e);
-        }
-    }
+    // TEAVM: VarHandle static initializer removed
 
     private class RefinementStore {
         /**
@@ -6878,14 +6844,7 @@ public class RubyModule extends RubyObject {
     /** Whether this class proxies a normal Java class */
     private boolean javaProxy = false;
 
-    private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
-
-    /**
-     * A handle for invoking the module ID test, to be reused for all idTest handles below.
-     */
-    private static final MethodHandle testModuleMatch = Binder
-            .from(boolean.class, ThreadContext.class, IRubyObject.class, int.class)
-            .invokeStaticQuiet(LOOKUP, RubyModule.class, "testModuleMatch");
+    // TEAVM: LOOKUP and the testModuleMatch MethodHandle removed (invokedynamic only)
 
     public static JavaSites.ModuleSites sites(ThreadContext context) {
         return context.sites.Module;

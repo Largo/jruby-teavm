@@ -35,7 +35,7 @@ public class SipHashInline {
 
         // processing 8 bytes blocks in data
         while (i < last) {
-            m = (long) BYTE_ARRAY_HANDLE.get(src, i);
+            m = StringSupport.readLongLE(src, i); // TEAVM: was VarHandle.get
             i += 8;
             // MSGROUND {
                 v3 ^= m;
@@ -143,5 +143,5 @@ public class SipHashInline {
         return v0 ^ v1 ^ v2 ^ v3;
     }
 
-    static final VarHandle BYTE_ARRAY_HANDLE = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());
+    // TEAVM: BYTE_ARRAY_HANDLE (byteArrayViewVarHandle) removed; see StringSupport.readLongLE
 }

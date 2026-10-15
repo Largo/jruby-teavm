@@ -47,7 +47,7 @@ public class OptoFactory {
      * @return a "constant" representation of this object appropriate to the current JVM and runtime modes
      */
     public static final Object newConstantWrapper(Class type, Object object) {
-        return OptoFactory.CONSTANT_FACTORY.create(type, object);
+        return object; // TEAVM: no MethodHandle constants (invokedynamic only)
     }
 
     public static Invalidator newConstantInvalidator(Ruby runtime) {
@@ -59,21 +59,11 @@ public class OptoFactory {
     }
 
     public static Invalidator newGlobalInvalidator(int maxFailures) {
-        return new FailoverSwitchPointInvalidator(maxFailures);
+        return new ObjectIdentityInvalidator(); // TEAVM: no SwitchPoint
     }
 
     public static Invalidator newMethodInvalidator(RubyModule module) {
-        if (indyEnabled()) {
-            try {
-                return new GenerationAndSwitchPointInvalidator(module);
-            } catch (Error e) {
-                disableIndy();
-                throw e;
-            } catch (Throwable t) {
-                disableIndy();
-            }
-        }
-        return new GenerationInvalidator(module);
+        return new GenerationInvalidator(module); // TEAVM: no SwitchPoint
     }
 
     private static void disableIndy() {
@@ -96,20 +86,5 @@ public class OptoFactory {
         public Object create(Class type, Object object);
     }
 
-    /**
-     * A constant factory that produces MethodHandle constants that drop an initial ThreadContext argument.
-     */
-    private static class MethodHandleConstantFactory implements ConstantFactory {
-        public Object create(Class type, Object object) {
-            return MethodHandles.dropArguments(
-                    MethodHandles.constant(type, object),
-                    0,
-                    ThreadContext.class);
-        }
-    }
-
-    /**
-     * The constant factory we'll be using for this run.
-     */
-    private static final ConstantFactory CONSTANT_FACTORY = new MethodHandleConstantFactory();
+    // TEAVM: MethodHandleConstantFactory removed
 }

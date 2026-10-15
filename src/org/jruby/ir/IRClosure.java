@@ -179,8 +179,7 @@ public class IRClosure extends IRScope {
 
         if (body != null) return body;
 
-        boolean shouldJit = getManager().getInstanceConfig().getCompileMode().shouldJIT();
-        return this.body = shouldJit ? new MixedModeIRBlockBody(this, signature) : new InterpretedIRBlockBody(this, signature);
+        return this.body = new InterpretedIRBlockBody(this, signature); // TEAVM: interpreter only
     }
 
     // FIXME: This is too strict.  We can use any closure which does not dip below the define_method closure.  This

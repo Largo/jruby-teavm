@@ -4,7 +4,6 @@ import jnr.constants.platform.Errno;
 import jnr.constants.platform.Fcntl;
 import jnr.constants.platform.OpenFlags;
 import jnr.constants.platform.RLIMIT;
-import jnr.enxio.channels.NativeDeviceChannel;
 import jnr.posix.POSIX;
 import jnr.posix.SpawnAttribute;
 import jnr.posix.SpawnFileAction;
@@ -801,7 +800,7 @@ public class PopenExecutor {
         var IO = ioClass(context);
         port = (RubyIO) IO.allocate(context);
         fptr = port.MakeOpenFile();
-        fptr.setChannel(new NativeDeviceChannel(fd));
+        fptr.setChannel(org.jruby.util.io.ChannelFD.nativeDeviceChannel(fd));
         fptr.setMode(fmode | (OpenFile.SYNC|OpenFile.DUPLEX));
         if (convconfig != null) {
             fptr.encs.copy(convconfig);
@@ -828,7 +827,7 @@ public class PopenExecutor {
         if (write_fd != -1) {
             write_port = IO.allocate(context);
             write_fptr = ((RubyIO)write_port).MakeOpenFile();
-            write_fptr.setChannel(new NativeDeviceChannel(write_fd));
+            write_fptr.setChannel(org.jruby.util.io.ChannelFD.nativeDeviceChannel(write_fd));
             write_fptr.setMode((fmode & ~OpenFile.READABLE)| OpenFile.SYNC|OpenFile.DUPLEX);
             fptr.setMode(fptr.getMode() & ~OpenFile.WRITABLE);
             fptr.tiedIOForWriting = (RubyIO)write_port;

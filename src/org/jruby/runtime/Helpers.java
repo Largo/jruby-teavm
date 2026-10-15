@@ -131,7 +131,7 @@ public class Helpers {
     public static final Pattern SEMICOLON_PATTERN = Pattern.compile(";");
     public static final int MAX_ARRAY_SIZE = Integer.MAX_VALUE - 8; // safe max for new byte[], see GH-6671
 
-    private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
+    private static final MethodHandles.Lookup LOOKUP = null; // TEAVM: no MethodHandles.lookup() (only used by JIT helpers)
 
     @Deprecated(since = "10.0.0.0")
     public static RubyClass getSingletonClass(Ruby runtime, IRubyObject receiver) {

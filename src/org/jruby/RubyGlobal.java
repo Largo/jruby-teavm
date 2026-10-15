@@ -38,7 +38,6 @@
 
 package org.jruby;
 
-import jnr.enxio.channels.NativeDeviceChannel;
 import jnr.posix.POSIX;
 import org.jcodings.Encoding;
 import org.jcodings.specific.USASCIIEncoding;
@@ -340,25 +339,13 @@ public class RubyGlobal {
         var Object = objectClass(context);
         RubyIO stdin, stdout, stderr;
 
-        // If we're the main for the process and native stdio is enabled, use default descriptors
-        if (!Platform.IS_WINDOWS && // Windows does not do native IO yet
-                runtime.getPosix().isNative() &&
-                runtime.getInstanceConfig().isMain() && // main JRuby only
-                Options.NATIVE_STDIO.load()) {
-            stdin = RubyIO.prepStdio(
-                    runtime, runtime.getIn(), new NativeDeviceChannel(0), OpenFile.READABLE, runtime.getIO(), "<STDIN>");
-            stdout = RubyIO.prepStdio(
-                    runtime, runtime.getOut(), new NativeDeviceChannel(1), OpenFile.WRITABLE, runtime.getIO(), "<STDOUT>");
-            stderr = RubyIO.prepStdio(
-                    runtime, runtime.getErr(), new NativeDeviceChannel(2), OpenFile.WRITABLE | OpenFile.SYNC, runtime.getIO(), "<STDERR>");
-        } else {
-            stdin = RubyIO.prepStdio(
-                    runtime, runtime.getIn(), prepareStdioChannel(runtime, STDIO.IN, runtime.getIn()), OpenFile.READABLE, runtime.getIO(), "<STDIN>");
-            stdout = RubyIO.prepStdio(
-                    runtime, runtime.getOut(), prepareStdioChannel(runtime, STDIO.OUT, runtime.getOut()), OpenFile.WRITABLE, runtime.getIO(), "<STDOUT>");
-            stderr = RubyIO.prepStdio(
-                    runtime, runtime.getErr(), prepareStdioChannel(runtime, STDIO.ERR, runtime.getErr()), OpenFile.WRITABLE | OpenFile.SYNC, runtime.getIO(), "<STDERR>");
-        }
+        // TEAVM: no native stdio descriptors; stdio always wraps the configured Java streams
+        stdin = RubyIO.prepStdio(
+                runtime, runtime.getIn(), prepareStdioChannel(runtime, STDIO.IN, runtime.getIn()), OpenFile.READABLE, runtime.getIO(), "<STDIN>");
+        stdout = RubyIO.prepStdio(
+                runtime, runtime.getOut(), prepareStdioChannel(runtime, STDIO.OUT, runtime.getOut()), OpenFile.WRITABLE, runtime.getIO(), "<STDOUT>");
+        stderr = RubyIO.prepStdio(
+                runtime, runtime.getErr(), prepareStdioChannel(runtime, STDIO.ERR, runtime.getErr()), OpenFile.WRITABLE | OpenFile.SYNC, runtime.getIO(), "<STDERR>");
 
         var object = runtime.getObject();
         if (object.getConstantFromNoConstMissing(context, "STDIN") == null) {
@@ -380,34 +367,7 @@ public class RubyGlobal {
     }
 
     private static Channel prepareStdioChannel(Ruby runtime, STDIO stdio, Object stream) {
-        if (runtime.getPosix().isNative() && stdio.isJVMDefault(stream) && !Platform.IS_WINDOWS) {
-            // use real native fileno for stdio, if possible
-
-            // try typical stdio stream and channel types
-            int fileno = -1;
-            Channel channel;
-
-            if (stream instanceof Channel) {
-                channel = (Channel) stream;
-                fileno = FilenoUtil.filenoFrom(channel);
-            } else if (stream instanceof InputStream) {
-                InputStream unwrappedStream = ChannelHelper.unwrapFilterInputStream((InputStream) stream);
-                if (unwrappedStream instanceof FileInputStream) {
-                    fileno = FilenoUtil.filenoFrom(((FileInputStream) unwrappedStream).getChannel());
-                }
-            } else if (stream instanceof OutputStream) {
-                OutputStream unwrappedStream = ChannelHelper.unwrapFilterOutputStream((OutputStream) stream);
-                if (unwrappedStream instanceof FileOutputStream) {
-                    fileno = FilenoUtil.filenoFrom(((FileOutputStream) unwrappedStream).getChannel());
-                }
-            }
-
-            if (fileno >= 0) {
-                // We got a real fileno, use it
-                return new NativeDeviceChannel(fileno);
-            }
-        }
-
+        // TEAVM: no native fileno discovery (FileInputStream.getChannel/FileDescriptor reflection)
         // fall back on non-direct stdio
         // NOTE (CON): This affects interactivity in any case where we cannot determine the real fileno and use native.
         //             We do force flushing of stdout and stdout, but we can't provide all the interactive niceities

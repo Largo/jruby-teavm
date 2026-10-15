@@ -90,11 +90,11 @@ public class LoadServiceResource {
             }
         }
         byte[] bytes = new byte[(int)path.length()];
-        ByteBuffer buffer = ByteBuffer.wrap(bytes);
-        FileInputStream fis = new FileInputStream(path);
-        FileChannel fc = fis.getChannel();
-        fc.read(buffer);
-        fis.close();
+        // TEAVM: read through the stream (no FileInputStream.getChannel)
+        try (FileInputStream fis = new FileInputStream(path)) {
+            int off = 0, n;
+            while (off < bytes.length && (n = fis.read(bytes, off, bytes.length - off)) > 0) off += n;
+        }
         return new LoadServiceResourceInputStream(bytes);
     }
 
