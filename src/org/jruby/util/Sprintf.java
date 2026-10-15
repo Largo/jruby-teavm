@@ -1015,9 +1015,9 @@ public class Sprintf {
                         break;
                     }
 
-                    NumberFormat nf = getNumberFormat(args.locale);
-                    nf.setMaximumFractionDigits(Integer.MAX_VALUE);
-                    String str = nf.format(fval);
+                    // TEAVM: TeaVM's NumberFormat drops the integer digits for the US locale; the digit
+                    // scanner below accepts Double.toString's shortest representation (with E exponent) as well
+                    String str = Double.toString(fval);
 
                     // grrr, arghh, want to subclass sun.misc.FloatingDecimal, but can't,
                     // so we must do all this (the next 70 lines of code), which has already

@@ -16,6 +16,8 @@ import org.jruby.RubyInstanceConfig;
 import org.jruby.exceptions.RaiseException;
 import org.jruby.runtime.builtin.IRubyObject;
 import org.teavm.jso.JSExport;
+import org.teavm.jso.JSFunctor;
+import org.teavm.jso.JSObject;
 import org.teavm.jso.typedarrays.Int8Array;
 
 /**
@@ -142,6 +144,22 @@ public class Main {
         runtime.getGlobalVariables().get("$stdout").callMethod(runtime.getCurrentContext(), "flush");
         String out = new String(captured.toByteArray(), StandardCharsets.UTF_8);
         return "{\"out\":" + json(out) + ",\"result\":" + json(result) + ",\"error\":" + json(error) + "}";
+    }
+
+    /** Callback receiving the JSON result of {@link #rubyEvalAsync}. */
+    @JSFunctor
+    public interface ResultCallback extends JSObject {
+        void accept(String json);
+    }
+
+    /**
+     * Evaluate on a TeaVM (green) thread. Needed for code that blocks: Fiber, Enumerator#next, Thread#join,
+     * Queue#pop, sleep... TeaVM can only suspend inside a thread, not inside a plain call from JavaScript.
+     */
+    @JSExport
+    public static void rubyEvalAsync(String code, ResultCallback callback) {
+        Thread t = new Thread(() -> callback.accept(rubyEval(code)), "ruby-eval");
+        t.start();
     }
 
     private static String json(String s) {

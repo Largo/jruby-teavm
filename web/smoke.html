@@ -6,13 +6,14 @@ const log = (m) => { console.log(m); document.getElementById('log').textContent 
 try {
   Error.stackTraceLimit = 60;
   const t0 = performance.now();
-  const { main, mountZip, boot, rubyEval } = await import('./jruby.js');
+  const { main, mountZip, boot, rubyEval, rubyEvalAsync } = await import('./jruby.js');
   main([]);
   const zip = new Int8Array(await (await fetch('stdlib.zip')).arrayBuffer());
   log('mounted ' + mountZip(zip, '/jruby') + ' files');
   const t1 = performance.now();
   log('boot: ' + boot() + ' in ' + Math.round(performance.now() - t1) + ' ms');
-  log('eval: ' + rubyEval(new URLSearchParams(location.search).get('code') || 'puts 1 + 1'));
+  const code = new URLSearchParams(location.search).get('code') || 'puts 1 + 1';
+  log('eval: ' + await new Promise((r) => rubyEvalAsync(code, r)));
   log('total ' + Math.round(performance.now() - t0) + ' ms');
 } catch (e) {
   log('FAILED: ' + e + '\n' + (e.stack || ''));

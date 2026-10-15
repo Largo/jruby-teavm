@@ -1,0 +1,23 @@
+[
+  {"name": "puts 1+1", "code": "puts 1+1", "out": "2\n"},
+  {"name": "map", "code": "p [1,2,3].map { |x| x * 2 }", "out": "[2, 4, 6]\n"},
+  {"name": "fib(20)", "code": "def fib(n) = n < 2 ? n : fib(n-1) + fib(n-2)\nputs fib(20)", "out": "6765\n"},
+  {"name": "class + method", "code": "class Greeter; def initialize(n) = @n = n; def hi = \"Hello, #{@n}!\"; end\nputs Greeter.new(\"TeaVM\").hi", "out": "Hello, TeaVM!\n"},
+  {"name": "hash", "code": "puts({a: 1}.to_a.inspect)", "out": "[[:a, 1]]\n"},
+  {"name": "raise/rescue", "code": "begin; raise \"boom\"; rescue => e; puts \"rescued #{e.message}\"; end", "out": "rescued boom\n"},
+  {"name": "RUBY_VERSION", "code": "puts RUBY_VERSION", "out": "4.0.0\n"},
+  {"name": "utf-8 upcase", "code": "puts 'héllo'.upcase", "out": "HÉLLO\n"},
+  {"name": "require set", "code": "require 'set'; p Set[1,2] | Set[3]", "out": "Set[1, 2, 3]\n"},
+  {"name": "require ostruct", "code": "require 'ostruct'; p OpenStruct.new(a: 1).a", "out": "1\n"},
+  {"name": "require erb", "code": "require 'erb'; puts ERB.new('<%= 1+2 %>').result", "out": "3\n"},
+  {"name": "uncaught error is reported", "code": "raise ArgumentError, 'nope'", "error_re": "^ArgumentError: nope"},
+  {"name": "string formatting", "code": "puts format('%05.1f|%-4s|%x', 3.14159, 'ab', 255)", "out": "003.1|ab  |ff\n"},
+  {"name": "bignum", "code": "puts 2**100", "out": "1267650600228229401496703205376\n"},
+  {"name": "regexp", "code": "puts 'a1b22c333'.scan(/\\d+/).inspect", "out": "[\"1\", \"22\", \"333\"]\n"},
+  {"name": "struct + sort_by", "code": "P = Struct.new(:n, :a); puts [P.new('x', 3), P.new('y', 1)].sort_by(&:a).map(&:n).join(',')", "out": "y,x\n"},
+  {"name": "Comparable/Enumerable", "code": "puts (1..10).each_slice(3).map(&:sum).inspect", "out": "[6, 15, 24, 10]\n"},
+  {"name": "Time/strftime", "code": "puts Time.at(0).utc.strftime('%Y-%m-%d %H:%M:%S')", "out": "1970-01-01 00:00:00\n"},
+  {"name": "require json-less stdlib (shellwords)", "code": "require 'shellwords'; p 'a \"b c\" d'.shellsplit", "out": "[\"a\", \"b c\", \"d\"]\n"},
+  {"name": "StringIO", "code": "require 'stringio'; io = StringIO.new; io.puts 'hi'; io.print 42; p io.string", "out": "\"hi\\n42\"\n"},
+  {"name": "File in VFS", "code": "File.write('/tmp/x.txt', \"a\\nb\\n\"); p File.readlines('/tmp/x.txt', chomp: true)", "out": "[\"a\", \"b\"]\n"}
+]

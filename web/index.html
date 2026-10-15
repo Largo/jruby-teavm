@@ -45,9 +45,12 @@ RUBY_DESCRIPTION</textarea>
   const $ = (id) => document.getElementById(id);
   const status = (m) => { $('status').textContent = m; };
   let api;
-  function run() {
+  const evalAsync = (code) => new Promise((resolve) => api.rubyEvalAsync(code, (json) => resolve(JSON.parse(json))));
+  async function run() {
     const t = performance.now();
-    const r = JSON.parse(api.rubyEval($('code').value));
+    $('run').disabled = true;
+    const r = await evalAsync($('code').value);
+    $('run').disabled = false;
     const out = $('out');
     out.textContent = r.out;
     if (r.error) {
@@ -58,7 +61,8 @@ RUBY_DESCRIPTION</textarea>
     status('ran in ' + Math.round(performance.now() - t) + ' ms');
     return r;
   }
-  window.jrubyEval = (code) => JSON.parse(api.rubyEval(code));
+  window.jrubyEval = evalAsync;      // async: runs on a TeaVM thread, so Fiber/Thread/sleep work
+  window.jrubyEvalSync = (code) => JSON.parse(api.rubyEval(code)); // sync: only for code that never blocks
   try {
     Error.stackTraceLimit = 60;
     const t0 = performance.now();
