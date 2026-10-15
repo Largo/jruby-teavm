@@ -42,8 +42,6 @@ import org.jruby.ast.util.ArgsUtil;
 import org.jruby.ir.IRManager;
 import org.jruby.ir.IRScriptBody;
 import org.jruby.ir.builder.IRBuilder;
-import org.jruby.ir.targets.JVMVisitor;
-import org.jruby.ir.targets.JVMVisitorMethodContext;
 import org.jruby.javasupport.Java;
 import org.jruby.javasupport.JavaUtil;
 import org.jruby.runtime.*;
@@ -286,19 +284,7 @@ public class JRubyLibrary implements Library {
         args[0] = content;
         final RubyString filename = argc > 1 ? args[1].convertToString() : newEmptyString(context);
 
-        IRScriptBody scope = compileIR(context, args, block);
-
-        JVMVisitor visitor = JVMVisitor.newForJIT(runtime);
-        JVMVisitorMethodContext methodContext = new JVMVisitorMethodContext();
-        byte[] bytes = visitor.compileToBytecode(scope, methodContext);
-
-        scope.getStaticScope().setModule(runtime.getTopSelf().getMetaClass());
-
-        RubyClass CompiledScript = Access.getClass(context, "JRuby", "CompiledScript");
-        // JRuby::CompiledScript#initialize(filename, class_name, content, bytes)
-        return CompiledScript.newInstance(context,
-                new IRubyObject[] {filename, asSymbol(context, scope.getId()), content, Java.getInstance(runtime, bytes)},
-                Block.NULL_BLOCK);
+        throw org.jruby.util.Unsupported.feature("JRuby.compile (JVM bytecode)"); // TEAVM: no JVM backend
     }
 
     @JRubyMethod(module = true)

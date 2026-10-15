@@ -32,8 +32,6 @@ package org.jruby.runtime;
 import org.jruby.RubyModule;
 import org.jruby.anno.JavaMethodDescriptor;
 import org.jruby.internal.runtime.methods.DynamicMethod;
-import org.jruby.internal.runtime.methods.InvocationMethodFactory;
-import org.jruby.internal.runtime.methods.InvokeDynamicMethodFactory;
 import org.jruby.util.cli.Options;
 import org.jruby.util.log.Logger;
 import org.jruby.util.log.LoggerFactory;
@@ -59,12 +57,9 @@ public abstract class MethodFactory {
      * @return A new MethodFactory.
      */
     public static MethodFactory createFactory(ClassLoader classLoader) {
-        // otherwise, generate invokers at runtime
-        if (Options.INVOKEDYNAMIC_HANDLES.load()) {
-            return new InvokeDynamicMethodFactory(classLoader);
-        } else {
-            return new InvocationMethodFactory(classLoader);
-        }
+        // TEAVM: invokers cannot be generated at runtime in the browser; all core invokers are
+        // pre-generated at build time ($INVOKER$ classes) and bound by the static PopulatorRegistry.
+        throw new UnsupportedOperationException("runtime invoker generation is not available (TeaVM build)");
     }
 
     /**

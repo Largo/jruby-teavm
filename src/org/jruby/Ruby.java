@@ -103,7 +103,6 @@ import org.jruby.exceptions.MainExitException;
 import org.jruby.exceptions.RaiseException;
 import org.jruby.ext.JRubyPOSIXHandler;
 import org.jruby.ext.coverage.CoverageData;
-import org.jruby.ext.ffi.FFI;
 import org.jruby.ext.fiber.ThreadFiber;
 import org.jruby.ext.fiber.ThreadFiberLibrary;
 import org.jruby.ext.tracepoint.TracePoint;
@@ -111,12 +110,8 @@ import org.jruby.internal.runtime.GlobalVariables;
 import org.jruby.internal.runtime.ThreadService;
 import org.jruby.internal.runtime.ValueAccessor;
 import org.jruby.internal.runtime.methods.DynamicMethod;
-import org.jruby.ir.Compiler;
 import org.jruby.ir.IRManager;
 import org.jruby.ir.interpreter.Interpreter;
-import org.jruby.management.BeanManager;
-import org.jruby.management.BeanManagerFactory;
-import org.jruby.management.Config;
 import org.jruby.parser.Parser;
 import org.jruby.parser.StaticScopeFactory;
 import org.jruby.platform.Platform;
@@ -150,7 +145,6 @@ import org.jruby.util.ByteList;
 import org.jruby.util.ClassDefiningClassLoader;
 import org.jruby.util.DefinedMessage;
 import org.jruby.util.JRubyClassLoader;
-import org.jruby.util.SecurityHelper;
 import org.jruby.util.SelfFirstJRubyClassLoader;
 import org.jruby.util.IOInputStream;
 import org.jruby.util.IOOutputStream;
@@ -266,10 +260,10 @@ public final class Ruby implements Constantizable {
 
         constant = OptoFactory.newConstantWrapper(Ruby.class, this);
 
-        this.jrubyClassLoader = initJRubyClassLoader(config);
+        this.jrubyClassLoader = null; // TEAVM: no class loaders (no runtime class definition in the browser)
 
         this.staticScopeFactory = new StaticScopeFactory(this);
-        this.beanManager        = BeanManagerFactory.create(this, config.isManagementEnabled());
+        // TEAVM: no JMX bean manager
         this.jitCompiler        = new JITCompiler(this);
         this.irManager          = new IRManager(this, config);
         this.parserManager      = new ParserManager(this);
@@ -278,10 +272,7 @@ public final class Ruby implements Constantizable {
 
         this.random = initRandom();
 
-        this.configBean = new Config(this);
-        this.runtimeBean = new org.jruby.management.Runtime(this);
-
-        registerMBeans();
+        // TEAVM: no JMX config/runtime beans
 
         this.runtimeCache = new RuntimeCache();
         runtimeCache.initMethodCache(ClassIndex.MAX_CLASSES.ordinal() * MethodNames.values().length - 1);
@@ -299,21 +290,9 @@ public final class Ruby implements Constantizable {
         loadService = this.config.createLoadService(this);
         javaSupport = loadJavaSupport();
 
-        executor = new ThreadPoolExecutor(
-                RubyInstanceConfig.POOL_MIN,
-                RubyInstanceConfig.POOL_MAX,
-                RubyInstanceConfig.POOL_TTL,
-                TimeUnit.SECONDS,
-                new SynchronousQueue<>(),
-                new DaemonThreadFactory("Ruby-" + getRuntimeNumber() + "-Worker"));
-
-        fiberExecutor = new ThreadPoolExecutor(
-                0,
-                Integer.MAX_VALUE,
-                RubyInstanceConfig.FIBER_POOL_TTL,
-                TimeUnit.SECONDS,
-                new SynchronousQueue<>(),
-                new DaemonThreadFactory("Ruby-" + getRuntimeNumber() + "-Fiber"));
+        // TEAVM: no thread pools; each task gets a fresh (green) thread
+        executor = runnable -> { Thread t = new Thread(runnable); t.setDaemon(true); t.start(); };
+        fiberExecutor = executor;
 
         // initialize the root of the class hierarchy completely
         // Bootstrap the top of the hierarchy
@@ -552,23 +531,15 @@ public final class Ruby implements Constantizable {
         // Don't load boot-time libraries when debugging IR
         if (!RubyInstanceConfig.DEBUG_PARSER) initBootLibraries(context);
 
-        SecurityHelper.checkCryptoRestrictions(this);
+        // TEAVM: no java.security crypto restriction check
 
         if (this.config.isProfiling()) initProfiling(context);
 
-        if (this.config.getLoadGemfile()) {
-            loadBundler();
-        }
+        // TEAVM: no bundler auto-load
 
         // Done booting JRuby runtime
         runtimeIsBooted = true;
-        if ("true".equals(System.getenv("USE_SUBSPAWN"))) {
-            if (Platform.IS_WINDOWS) {
-                LOG.warn("env USE_SUBSPAWN=true is unsupported on Windows at this time");
-            } else {
-                loadService(context).require("subspawn/replace-builtin");
-            }
-        }
+        // TEAVM: no subspawn
     }
 
     private void initProfiling(ThreadContext context) {
@@ -645,7 +616,7 @@ public final class Ruby implements Constantizable {
     // An automatic module's read edge to unnamed modules comes from Module.defineModules, which
     // a CDS/AOT archived boot layer skips, so ask for it rather than assume it (jruby/jruby#9319).
     private static void addReadsUnnamed(ClassLoader loader) {
-        if (loader != null && JRUBY_MODULE.isNamed()) JRUBY_MODULE.addReads(loader.getUnnamedModule());
+        // TEAVM: no module system
     }
 
     private void initDefaultEncodings(ThreadContext context) {
@@ -687,14 +658,7 @@ public final class Ruby implements Constantizable {
         return myRandom;
     }
 
-    public void registerMBeans() {
-        this.beanManager.register(jitCompiler);
-        this.beanManager.register(configBean);
-        this.beanManager.register(getParserManager().getParserStats());
-        this.beanManager.register(runtimeBean);
-        this.beanManager.register(caches);
-        this.beanManager.register(inlineStats);
-    }
+    // TEAVM: registerMBeans removed (no JMX)
 
     public void reinitialize(boolean reinitCore) {
         this.doNotReverseLookupEnabled = true;
@@ -998,29 +962,7 @@ public final class Ruby implements Constantizable {
     }
 
     private Script tryScriptFromClass(String filename) {
-        // Try loading from precompiled class file
-        String clsName = JavaNameMangler.mangledFilenameForStartupClasspath(filename);
-        try {
-            ClassLoader systemClassLoader = ClassLoader.getSystemClassLoader();
-
-            if (systemClassLoader.getResource(clsName + ".class") == null) return null;
-
-            Class scriptClass = systemClassLoader.loadClass(clsName.replace("/", "."));
-
-            if (Options.COMPILE_CACHE_CLASSES_LOGGING.load()) {
-                System.err.println("found class " + scriptClass.getName() + " for " + filename);
-            }
-
-            Script script = Compiler.getScriptFromClass(scriptClass);
-
-            script.setFilename(filename);
-        } catch (ClassNotFoundException cnfe) {
-            // ignore and proceed to parse and execute
-            if (Options.COMPILE_CACHE_CLASSES_LOGGING.load()) {
-                System.err.println("no class found for script " + filename);
-            }
-        }
-
+        // TEAVM: no precompiled script classes (no class loading by name)
         return null;
     }
 
@@ -1172,23 +1114,7 @@ public final class Ruby implements Constantizable {
 
         // IR JIT does not handle all scripts yet, so let those that fail run in interpreter instead
         // FIXME: restore error once JIT should handle everything
-        try {
-            scriptAndCode = tryCompile(scriptNode, new ClassDefiningJRubyClassLoader(getJRubyClassLoader()));
-            if (scriptAndCode != null && Options.JIT_LOGGING.load()) {
-                LOG.info("done compiling target script: {}", scriptNode.getFile());
-            }
-        } catch (RaiseException e) {
-            throw e;
-        } catch (Exception e) {
-            if (Options.JIT_LOGGING.load()) {
-                if (Options.JIT_LOGGING_VERBOSE.load()) {
-                    LOG.error("failed to compile target script: " + scriptNode.getFile(), e);
-                }
-                else {
-                    LOG.error("failed to compile target script: " + scriptNode.getFile() + " - " + e);
-                }
-            }
-        }
+        // TEAVM: no JVM bytecode compiler; always interpret
         return scriptAndCode;
     }
 
@@ -1206,23 +1132,10 @@ public final class Ruby implements Constantizable {
      * @return an instance of the successfully-compiled Script, or null.
      */
     public Script tryCompile(ParseResult result) {
-        return tryCompile(result, new ClassDefiningJRubyClassLoader(getJRubyClassLoader())).script();
+        return null; // TEAVM: no JVM bytecode compiler
     }
 
-    private ScriptAndCode tryCompile(ParseResult result, ClassDefiningClassLoader classLoader) {
-        try {
-            return Compiler.getInstance().execute(getCurrentContext(), result, classLoader);
-        } catch (NotCompilableException | VerifyError e) {
-            if (Options.JIT_LOGGING.load()) {
-                if (Options.JIT_LOGGING_VERBOSE.load()) {
-                    LOG.error("failed to compile target script: " + result.getFile(), e);
-                } else {
-                    LOG.error("failed to compile target script: " + result.getFile() + " - " + e.getLocalizedMessage());
-                }
-            }
-            return null;
-        }
-    }
+    // TEAVM: tryCompile(ParseResult, ClassDefiningClassLoader) removed (no JVM bytecode compiler)
 
     public IRubyObject runScript(Script script) {
         return runScript(script, false);
@@ -1295,9 +1208,7 @@ public final class Ruby implements Constantizable {
         return getParserManager().getParser();
     }
 
-    public BeanManager getBeanManager() {
-        return beanManager;
-    }
+    // TEAVM: getBeanManager removed (no JMX)
 
     public JITCompiler getJITCompiler() {
         return jitCompiler;
@@ -1582,19 +1493,7 @@ public final class Ruby implements Constantizable {
         return new JavaSupportImpl(this);
     }
 
-    private void loadBundler() {
-        loadService.loadFromClassLoader("jruby/bundler/startup.rb", false);
-    }
-
-    @SuppressWarnings("ReturnValueIgnored")
-    private boolean doesReflectionWork() {
-        try {
-            ClassLoader.class.getDeclaredMethod("getResourceAsStream", String.class);
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
+    // TEAVM: loadBundler and doesReflectionWork removed
 
     private void initDefinedMessages(ThreadContext context) {
         for (DefinedMessage definedMessage : DefinedMessage.values()) {
@@ -1756,15 +1655,10 @@ public final class Ruby implements Constantizable {
     private void initJavaSupport(ThreadContext context) {
         // load JRuby internals, which loads Java support
         // if we can't use reflection, 'jruby' and 'java' won't work; no load.
-        boolean reflectionWorks = doesReflectionWork();
-
-        if (reflectionWorks) {
-            new Java().load(context.runtime, false);
-            new JRubyUtilLibrary().load(context.runtime, false);
-
-            loadService.provide("java.rb");
-            loadService.provide("jruby/util.rb");
-        }
+        // TEAVM: no Java integration in the browser; only JRuby::Util (needed by jruby/kernel.rb)
+        new JRubyUtilLibrary().load(context.runtime, false);
+        loadService.provide("java.rb");
+        loadService.provide("jruby/util.rb");
     }
 
     private void initRubyKernel() {
@@ -3322,11 +3216,7 @@ public final class Ruby implements Constantizable {
             internalFinalizersMutex.unlock();
         }
 
-        getBeanManager().unregisterCompiler();
-        getBeanManager().unregisterConfig();
-        getBeanManager().unregisterParserStats();
-        getBeanManager().unregisterMethodCache();
-        getBeanManager().unregisterRuntime();
+        // TEAVM: no JMX beans to unregister
 
         getSelectorPool().cleanup();
 
@@ -3341,9 +3231,7 @@ public final class Ruby implements Constantizable {
         if (Options.PARSER_SUMMARY.load()) parserManager.getParserStats().printParserStatistics(this);
 
         // shut down executors
-        getJITCompiler().shutdown();
-        getExecutor().shutdown();
-        getFiberExecutor().shutdown();
+        getJITCompiler().shutdown(); // TEAVM: no executors to shut down
 
         // Fetches (and unsets) the SIGEXIT handler, if one exists.
         IRubyObject trapResult = RubySignal.__jtrap_osdefault_kernel(context, getNil(), newString("EXIT"));
@@ -3426,9 +3314,7 @@ public final class Ruby implements Constantizable {
      * release the runtime loader but not otherwise - you should do that manually.
      */
     public void releaseClassLoader() {
-        if (jrubyClassLoader != null) {
-            jrubyClassLoader.close();
-        }
+        // TEAVM: no JRubyClassLoader
     }
 
     /**
@@ -4658,11 +4544,11 @@ public final class Ruby implements Constantizable {
         return recordSeparatorVar;
     }
 
-    public ExecutorService getExecutor() {
+    public java.util.concurrent.Executor getExecutor() { // TEAVM: Executor instead of ExecutorService
         return executor;
     }
 
-    public ExecutorService getFiberExecutor() {
+    public java.util.concurrent.Executor getFiberExecutor() { // TEAVM: Executor instead of ExecutorService
         return fiberExecutor;
     }
 
@@ -4735,7 +4621,7 @@ public final class Ruby implements Constantizable {
      * @return a new generation number
      */
     public int getNextModuleGeneration() {
-        return (int) MODULE_GENERATION.getAndAdd(this, 1);
+        return moduleGeneration++; // TEAVM: plain field instead of VarHandle (single-threaded)
     }
 
     /**
@@ -4816,7 +4702,7 @@ public final class Ruby implements Constantizable {
      * Increment the count of exceptions generated by code in this runtime.
      */
     public void incrementExceptionCount() {
-        int ignored = (int) EXCEPTION_COUNT.getAndAdd(this, 1);
+        exceptionCount++; // TEAVM: plain field instead of VarHandle (single-threaded)
     }
 
     /**
@@ -4832,7 +4718,7 @@ public final class Ruby implements Constantizable {
      * Increment the count of backtraces generated by code in this runtime.
      */
     public void incrementBacktraceCount() {
-        int ignored = (int) BACKTRACE_COUNT.getAndAdd(this, 1);
+        backtraceCount++; // TEAVM: plain field instead of VarHandle (single-threaded)
     }
 
     /**
@@ -4848,7 +4734,7 @@ public final class Ruby implements Constantizable {
      * Increment the count of backtraces generated for warnings in this runtime.
      */
     public void incrementWarningCount() {
-        int ignored = (int) WARNING_COUNT.getAndAdd(this, 1);
+        warningCount++; // TEAVM: plain field instead of VarHandle (single-threaded)
     }
 
     /**
@@ -4864,7 +4750,7 @@ public final class Ruby implements Constantizable {
      * Increment the count of backtraces generated by code in this runtime.
      */
     public void incrementCallerCount() {
-        int ignored = (int) CALLER_COUNT.getAndAdd(this, 1);
+        callerCount++; // TEAVM: plain field instead of VarHandle (single-threaded)
     }
 
     /**
@@ -4888,7 +4774,7 @@ public final class Ruby implements Constantizable {
         CoverageData coverageData = this.coverageData;
         if (coverageData != null) return coverageData;
 
-        COVERAGE_DATA.compareAndSet(this, null, new CoverageData());
+        if (this.coverageData == null) this.coverageData = new CoverageData(); // TEAVM: no VarHandle
 
         return this.coverageData;
     }
@@ -4921,13 +4807,7 @@ public final class Ruby implements Constantizable {
         return staticScopeFactory;
     }
 
-    public FFI getFFI() {
-        return ffi;
-    }
-
-    public void setFFI(FFI ffi) {
-        this.ffi = ffi;
-    }
+    // TEAVM: FFI removed
 
     public RubyString getDefinedMessage(DefinedMessage definedMessage) {
         return definedMessages.get(definedMessage);
@@ -5419,13 +5299,13 @@ public final class Ruby implements Constantizable {
     private JavaSupport javaSupport;
     private final JRubyClassLoader jrubyClassLoader;
 
-    public static final Module JRUBY_MODULE = Ruby.class.getModule();
+    public static final Module JRUBY_MODULE = null; // TEAVM: no java.lang.Module
 
     // Object Specializer
     private final RubyObjectSpecializer objectSpecializer;
 
     // Management/monitoring
-    private final BeanManager beanManager;
+    // TEAVM: BeanManager removed
 
     private final InlineStats inlineStats;
 
@@ -5443,15 +5323,7 @@ public final class Ruby implements Constantizable {
             // can't read non-standard properties
             securityRestricted = true;
         } else {
-            SecurityManager sm = System.getSecurityManager();
-            if (sm != null) {
-                try {
-                    sm.checkCreateClassLoader();
-                } catch (SecurityException se) {
-                    // can't create custom classloaders
-                    securityRestricted = true;
-                }
-            }
+            // TEAVM: no SecurityManager
         }
     }
 
@@ -5507,10 +5379,10 @@ public final class Ruby implements Constantizable {
     private final ReentrantLock internalFinalizersMutex = new ReentrantLock();
 
     // A thread pool to use for executing this runtime's Ruby threads
-    private final ExecutorService executor;
+    private final java.util.concurrent.Executor executor; // TEAVM
 
     // A thread pool to use for running fibers
-    private final ExecutorService fiberExecutor;
+    private final java.util.concurrent.Executor fiberExecutor; // TEAVM
 
     // A global object lock for class hierarchy mutations
     private final Object hierarchyLock = new Object();
@@ -5522,7 +5394,7 @@ public final class Ruby implements Constantizable {
     private volatile int moduleGeneration = 1;
 
     // VarHandle for moduleGeneration
-    private static final VarHandle MODULE_GENERATION;
+    // TEAVM: VarHandle MODULE_GENERATION removed
 
     // A list of Java class+method names to include in backtraces
     private final Map<String, Map<String, String>> boundMethods = new ConcurrentHashMap<>();
@@ -5543,38 +5415,28 @@ public final class Ruby implements Constantizable {
     private volatile int exceptionCount;
 
     // VarHandle for exceptionCount;
-    private static final VarHandle EXCEPTION_COUNT;
+    // TEAVM: VarHandle EXCEPTION_COUNT removed
 
     // Count of exception backtraces generated by code running in this runtime
     private volatile int backtraceCount;
 
     // VarHandle for backtraceCount
-    private static final VarHandle BACKTRACE_COUNT;
+    // TEAVM: VarHandle BACKTRACE_COUNT removed
 
     // Count of Kernel#caller backtraces generated by code running in this runtime
     private volatile int callerCount;
 
     // VarHandle for callerCount
-    private static final VarHandle CALLER_COUNT;
+    // TEAVM: VarHandle CALLER_COUNT removed
 
     // Count of built-in warning backtraces generated by code running in this runtime
     private volatile int warningCount;
 
     // VarHandle for warningCount
-    private static final VarHandle WARNING_COUNT;
+    // TEAVM: VarHandle WARNING_COUNT removed
 
     static {
-        try {
-            MODULE_GENERATION = lookup().findVarHandle(Ruby.class, "moduleGeneration", int.class);
-            EXCEPTION_COUNT = lookup().findVarHandle(Ruby.class, "exceptionCount", int.class);
-            BACKTRACE_COUNT = lookup().findVarHandle(Ruby.class, "backtraceCount", int.class);
-            CALLER_COUNT = lookup().findVarHandle(Ruby.class, "callerCount", int.class);
-            WARNING_COUNT = lookup().findVarHandle(Ruby.class, "warningCount", int.class);
-            COVERAGE_DATA = lookup().findVarHandle(Ruby.class, "coverageData", CoverageData.class);
-        } catch (NoSuchFieldException | IllegalAccessException e) {
-            throw new RuntimeException(e);
-        }
-
+        // TEAVM: VarHandle lookups removed
         if (RubyInstanceConfig.CONSISTENT_HASHING_ENABLED) {
             hashSeedK0 = -561135208506705104l;
             hashSeedK1 = 7114160726623585955l;
@@ -5592,7 +5454,7 @@ public final class Ruby implements Constantizable {
 
     private volatile CoverageData coverageData;
 
-    private static final VarHandle COVERAGE_DATA;
+    // TEAVM: VarHandle COVERAGE_DATA removed
 
     /** The "global" runtime. Set to the first runtime created, normally. */
     private static volatile Ruby globalRuntime;
@@ -5611,7 +5473,7 @@ public final class Ruby implements Constantizable {
 
     private final IRManager irManager;
 
-    private FFI ffi;
+    // TEAVM: FFI removed
 
     /** Used to find the ProfilingService implementation to use. If profiling is disabled it's null */
     private final ProfilingServiceLookup profilingServiceLookup;
@@ -5711,8 +5573,7 @@ public final class Ruby implements Constantizable {
     private static final AtomicInteger RUNTIME_NUMBER = new AtomicInteger(0);
     private final int runtimeNumber = RUNTIME_NUMBER.getAndIncrement();
 
-    private final Config configBean;
-    private final org.jruby.management.Runtime runtimeBean;
+    // TEAVM: JMX beans removed
 
     private final FilenoUtil filenoUtil;
 

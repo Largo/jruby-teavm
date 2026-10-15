@@ -57,22 +57,16 @@ public class ThreadFiber extends RubyObject implements ExecutionContext {
     static {
         BiConsumer<Ruby, Runnable> fiberLauncher;
 
-        if (Options.FIBER_VTHREADS.load()) {
-            fiberLauncher = ThreadFiber::virtualThreadLauncher;
-        } else {
-            fiberLauncher = ThreadFiber::nativeThreadLauncher;
-        }
+        fiberLauncher = ThreadFiber::nativeThreadLauncher; // TEAVM: no virtual threads
 
         FIBER_LAUNCHER = fiberLauncher;
     }
 
     private static void nativeThreadLauncher(Ruby runtime, Runnable runnable) {
-        runtime.getFiberExecutor().submit(runnable);
+        runtime.getFiberExecutor().execute(runnable); // TEAVM: plain Executor
     }
 
-    private static void virtualThreadLauncher(Ruby runtime, Runnable runnable) {
-        Thread.ofVirtual().start(runnable);
-    }
+    // TEAVM: virtualThreadLauncher removed (no Thread.ofVirtual)
 
     public boolean isBlocking() {
         return data.blocking;

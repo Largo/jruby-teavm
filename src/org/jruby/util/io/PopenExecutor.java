@@ -393,7 +393,7 @@ public class PopenExecutor {
     private static BeforeExecState beforeExec(ThreadContext context) {
         boolean jmxStopped;
         // attempt to shut down the JMX server
-        jmxStopped = context.runtime.getBeanManager().tryShutdownAgent();
+        jmxStopped = false; // TEAVM: no JMX
 
         final POSIX posix = context.runtime.getPosix();
 
@@ -407,7 +407,7 @@ public class PopenExecutor {
     private static void afterExec(ThreadContext context, BeforeExecState bes) {
         if (bes == null) return;
 
-        if (bes.jmxStopped() && context.runtime.getBeanManager().tryRestartAgent()) context.runtime.registerMBeans();
+        // TEAVM: no JMX
 
         context.runtime.getPosix().chdir(bes.cwd());
     }

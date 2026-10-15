@@ -83,8 +83,6 @@ import org.jruby.java.addons.ClassJavaAddons;
 import org.jruby.java.addons.IOJavaAddons;
 import org.jruby.java.addons.KernelJavaAddons;
 import org.jruby.java.addons.StringJavaAddons;
-import org.jruby.java.codegen.BlockInterfaceGenerator;
-import org.jruby.java.codegen.RealClassGenerator;
 import org.jruby.java.dispatch.CallableSelector;
 import org.jruby.java.dispatch.CallableSelector.CallableCache;
 import org.jruby.java.proxies.ArrayJavaProxy;
@@ -1381,7 +1379,7 @@ public class Java implements Library {
             proxyImplClass = Class.forName(implClassName, true, jrubyClassLoader);
         }
         catch (ClassNotFoundException ex) {
-            proxyImplClass = RealClassGenerator.createOldStyleImplClass(interfaces, wrapperClass, context.runtime, implClassName, classLoader);
+            throw org.jruby.util.Unsupported.feature("implementing Java interfaces"); // TEAVM: no RealClassGenerator
         }
 
         try {
@@ -1411,11 +1409,7 @@ public class Java implements Library {
      */
     public static <T> Constructor<? extends BlockInterfaceTemplate> getBlockToInterfaceConstructor(final Ruby runtime,
                                                                                                    final Class<T> targetType) {
-        try {
-            return BlockInterfaceGenerator.getConstructor(runtime, targetType);
-        } catch (ReflectiveOperationException e) {
-            throw mapGeneratedProxyException(runtime, e);
-        }
+        throw org.jruby.util.Unsupported.feature("converting blocks to Java interfaces"); // TEAVM: no BlockInterfaceGenerator
     }
 
     /**
@@ -1572,7 +1566,7 @@ public class Java implements Library {
         	//TODO: test java reified?
             Class<?> superClass = clazz.getSuperClass().getRealClass().reifiedClass();
             if ( superClass == null ) superClass = RubyObject.class;
-            proxyImplClass = RealClassGenerator.createRealImplClass(superClass, interfaces, clazz, runtime, implClassName);
+            if (true) throw org.jruby.util.Unsupported.feature("Ruby subclasses of Java classes"); // TEAVM: no RealClassGenerator
 
             // add a default initialize if one does not already exist and this is a Java-hierarchy class
             if ( NEW_STYLE_EXTENSION &&

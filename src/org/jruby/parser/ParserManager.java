@@ -46,14 +46,8 @@ public class ParserManager {
 
     public ParserManager(Ruby runtime) {
         this.runtime = runtime;
-        ParserProvider provider;
-        try {
-            provider = ParserServiceLoader.provider(Options.PARSER_PRISM.load() || Options.PARSER_WASM.load());
-            provider.initialize(runtime.getJRubyHome() + "/lib/libprism." + getLibraryExtension());
-        } catch (UnsatisfiedLinkError e) {
-            System.err.println("warning: Problem loading requested parser. Falling back to default parser.\nOriginal error message: " + e.getMessage());
-            provider = new ParserProviderDefault();
-        }
+        // TEAVM: legacy (Java) parser only; Prism (native or Wasm-on-chicory) is not available
+        ParserProvider provider = new ParserProviderDefault();
         runtime.getIRManager().setBuilderFactory(provider.getBuilderFactory());
         parser = provider.getParser(runtime);
         parserStats = new ParserStats(runtime);
