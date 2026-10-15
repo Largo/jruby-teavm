@@ -76,7 +76,7 @@ public final class Constants {
      */
     public static final String GENERATED_PACKAGE = "org.jruby.gen.";
     
-    private static String jruby_revision = "36cf8bb";
+    private static String jruby_revision = "36cf8bbe8792c000ceae5382e71f9072abbe2cd8";
 
     public static final String BOGUS_REVISION = "ffffffffff";
 

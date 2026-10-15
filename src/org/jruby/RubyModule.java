@@ -2534,8 +2534,13 @@ public class RubyModule extends RubyObject {
             // native-backed but not a direct call, ok
             if (nativeCall == null) return;
 
-            Method javaMethod = nativeCall.getMethod();
-            JRubyMethod anno = javaMethod.getAnnotation(JRubyMethod.class);
+            JRubyMethod anno;
+            try {
+                Method javaMethod = nativeCall.getMethod();
+                anno = javaMethod.getAnnotation(JRubyMethod.class);
+            } catch (RuntimeException e) {
+                return; // TEAVM: no reflective method/annotation metadata; skip the frame-field alias check
+            }
 
             if (anno == null) return;
 

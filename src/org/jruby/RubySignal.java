@@ -53,11 +53,7 @@ public class RubySignal {
     private final static SignalFacade SIGNAL_FACADE = initSignalFacade();
 
     private final static SignalFacade initSignalFacade() {
-        try {
-            return org.jruby.util.SunSignalFacade.class.getConstructor().newInstance();
-        } catch (Throwable e) {
-            return new NoFunctionalitySignalFacade();
-        }
+        return new NoFunctionalitySignalFacade(); // TEAVM: no sun.misc.Signal
     }
     
     public static void createSignal(ThreadContext context) {

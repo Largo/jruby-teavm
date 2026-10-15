@@ -1455,7 +1455,8 @@ public class RubyClass extends RubyModule {
         methodInvalidator.addIfUsed(invalidators);
 
         // if we're not at boot time, don't bother fully clearing caches
-        if (!runtime.isBootingCore()) getCachedMethods().clear();
+        // TEAVM: TeaVM's Collections.EMPTY_MAP.clear() throws (the JDK's is a no-op), so skip empty caches
+        if (!runtime.isBootingCore()) { Map<String, CacheEntry> cached = getCachedMethods(); if (!cached.isEmpty()) cached.clear(); }
 
         getSubclassesForRead().forEachClass(invalidators);
     }

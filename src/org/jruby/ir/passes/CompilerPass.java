@@ -167,15 +167,23 @@ public abstract class CompilerPass {
     }
 
     public static CompilerPass createPassInstance(String passClassName) {
-        final String className = "org.jruby.ir.passes." + passClassName;
-        try {
-            Class<? extends CompilerPass> clazz = (Class<? extends CompilerPass>) Class.forName(className);
-            return createPassInstance(clazz);
+        // TEAVM: no Class.forName on computed names; known passes are listed explicitly
+        switch (passClassName) {
+            case "AddCallProtocolInstructions": return new AddCallProtocolInstructions();
+            case "AddLocalVarLoadStoreInstructions": return new AddLocalVarLoadStoreInstructions();
+            case "AddMissingInitsPass": return new AddMissingInitsPass();
+            case "DeadCodeElimination": return new DeadCodeElimination();
+            case "DominatorTreeBuilder": return new DominatorTreeBuilder();
+            case "EnsureTempsAssigned": return new EnsureTempsAssigned();
+            case "LiveVariableAnalysis": return new LiveVariableAnalysis();
+            case "LocalOptimizationPass": return new LocalOptimizationPass();
+            case "OptimizeDelegationPass": return new OptimizeDelegationPass();
+            case "OptimizeDynScopesPass": return new OptimizeDynScopesPass();
+            case "UnboxingPass": return new UnboxingPass();
+            default:
+                LOG.warn("skipping unknown compiler pass name: 'org.jruby.ir.passes." + passClassName + "'");
+                return null;
         }
-        catch (ClassNotFoundException ex) {
-            LOG.warn("skipping unknown compiler pass name: '" + className + "'");
-        }
-        return null;
     }
 
     public static List<CompilerPass> getPassesFromString(String passList, String defaultPassList) {

@@ -1,26 +1,191 @@
 package jrubyweb;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
 import org.jruby.Ruby;
 import org.jruby.RubyInstanceConfig;
+import org.jruby.exceptions.RaiseException;
+import org.jruby.runtime.builtin.IRubyObject;
+import org.teavm.jso.JSExport;
+import org.teavm.jso.typedarrays.Int8Array;
 
+/**
+ * Browser entry point for JRuby compiled with TeaVM.
+ *
+ * JS usage (ES module output):
+ *   import { main, mountZip, boot, rubyEval } from "./jruby.js";
+ *   main([]);                                  // sets JRuby system properties
+ *   mountZip(new Int8Array(await (await fetch("stdlib.zip")).arrayBuffer()), "/jruby");
+ *   boot();                                    // creates the Ruby runtime
+ *   JSON.parse(rubyEval("puts 1 + 1"))         // {out, result, error}
+ */
 public class Main {
+    public static final String HOME = "/jruby";
+
+    private static Ruby runtime;
+    private static final ByteArrayOutputStream captured = new ByteArrayOutputStream();
+
     public static void main(String[] args) {
+        // Read by org.jruby.util.cli.Options and RubyInstanceConfig when they are first initialized.
         System.setProperty("jruby.compile.mode", "OFF");
         System.setProperty("jruby.native.enabled", "false");
         System.setProperty("jruby.compile.invokedynamic", "false");
         System.setProperty("jruby.jit.threshold", "-1");
         System.setProperty("jruby.parser.prism", "false");
+        System.setProperty("jruby.reify.variables", "false");
         System.setProperty("os.name", "Linux");
         System.setProperty("os.arch", "x86_64");
+        System.setProperty("os.version", "browser");
         System.setProperty("java.vm.name", "TeaVM");
-        System.setProperty("jruby.home", "/jruby");
+        System.setProperty("java.version", "21");
+        System.setProperty("java.specification.version", "21");
+        System.setProperty("file.encoding", "UTF-8");
+        System.setProperty("line.separator", "\n");
+        System.setProperty("user.home", "/home");
+        System.setProperty("user.name", "web");
         System.setProperty("user.dir", "/home");
+        System.setProperty("java.io.tmpdir", "/tmp");
+        System.setProperty("jruby.home", HOME);
+        // uri:classloader: resources (JRuby's kernel .rb files) are served from this directory
+        System.setProperty("jruby.classloader.root", HOME + "/classpath");
+        new File("/home").mkdirs();
+        new File("/tmp").mkdirs();
+    }
+
+    /** Unpack a zip (as JS Int8Array) into TeaVM's in-memory file system below {@code root}. */
+    @JSExport
+    public static int mountZip(Int8Array data, String root) {
+        byte[] bytes = data.copyToJavaArray();
+        int files = 0;
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+            byte[] buf = new byte[65536];
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                File target = new File(root + "/" + entry.getName());
+                if (entry.isDirectory()) {
+                    target.mkdirs();
+                    continue;
+                }
+                File parent = target.getParentFile();
+                if (parent != null) parent.mkdirs();
+                try (FileOutputStream out = new FileOutputStream(target)) {
+                    int n;
+                    while ((n = zip.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                files++;
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("mountZip failed: " + e, e);
+        }
+        return files;
+    }
+
+    /** Create the Ruby runtime. Returns RUBY_DESCRIPTION-like text. */
+    @JSExport
+    public static String boot() {
+        if (runtime != null) return describe();
         RubyInstanceConfig config = new RubyInstanceConfig();
         config.setCompileMode(RubyInstanceConfig.CompileMode.OFF);
         config.setNativeEnabled(false);
-        config.setDisableGems(true);
         config.setJitThreshold(-1);
-        Ruby runtime = Ruby.newInstance(config);
-        runtime.evalScriptlet("puts 1+1");
+        config.setDisableGems(true);
+        config.setDisableDidYouMean(true);
+        config.setDisableErrorHighlight(true);
+        config.setDisableSyntaxSuggest(true);
+        config.setLoadGemfile(false);
+        config.setObjectSpaceEnabled(false);
+        config.setCurrentDirectory("/home");
+        config.setJRubyHome(HOME);
+        PrintStream out = new PrintStream(new Tee(captured, System.out), true);
+        PrintStream err = new PrintStream(new Tee(captured, System.err), true);
+        config.setInput(new ByteArrayInputStream(new byte[0]));
+        config.setOutput(out);
+        config.setError(err);
+        runtime = Ruby.newInstance(config);
+        return describe();
+    }
+
+    private static String describe() {
+        return runtime.evalScriptlet("RUBY_DESCRIPTION").toString();
+    }
+
+    /** Evaluate Ruby code; returns JSON {"out": stdout+stderr, "result": inspect or null, "error": message or null}. */
+    @JSExport
+    public static String rubyEval(String code) {
+        if (runtime == null) boot();
+        captured.reset();
+        String result = null, error = null;
+        try {
+            IRubyObject value = runtime.evalScriptlet(code);
+            result = value.inspect().toString();
+        } catch (RaiseException e) {
+            error = e.getException().getMetaClass().getName() + ": " + e.getException().message(runtime.getCurrentContext());
+            try {
+                IRubyObject bt = e.getException().backtrace();
+                if (bt != null && !bt.isNil()) error += "\n" + bt.callMethod(runtime.getCurrentContext(), "join", runtime.newString("\n"));
+            } catch (Throwable ignored) {
+            }
+        } catch (Throwable t) {
+            error = "Java " + t;
+        }
+        runtime.getGlobalVariables().get("$stdout").callMethod(runtime.getCurrentContext(), "flush");
+        String out = new String(captured.toByteArray(), StandardCharsets.UTF_8);
+        return "{\"out\":" + json(out) + ",\"result\":" + json(result) + ",\"error\":" + json(error) + "}";
+    }
+
+    private static String json(String s) {
+        if (s == null) return "null";
+        StringBuilder sb = new StringBuilder(s.length() + 16).append('"');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"': sb.append("\\\""); break;
+                case '\\': sb.append("\\\\"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                default:
+                    if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
+                    else sb.append(c);
+            }
+        }
+        return sb.append('"').toString();
+    }
+
+    /** Writes to the capture buffer and forwards to the console. */
+    static final class Tee extends OutputStream {
+        private final OutputStream a, b;
+
+        Tee(OutputStream a, OutputStream b) {
+            this.a = a;
+            this.b = b;
+        }
+
+        @Override
+        public void write(int c) throws IOException {
+            a.write(c);
+            b.write(c);
+        }
+
+        @Override
+        public void write(byte[] buf, int off, int len) throws IOException {
+            a.write(buf, off, len);
+            b.write(buf, off, len);
+        }
+
+        @Override
+        public void flush() throws IOException {
+            a.flush();
+            b.flush();
+        }
     }
 }
