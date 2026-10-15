@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""mkstdlib.py STDLIB_JAR CORE_RUBY_DIR OUT_ZIP
+"""mkstdlib.py STDLIB_JAR CORE_RUBY_DIR OUT_ZIP JCODINGS_JAR
 
 Builds the zip that the page mounts at /jruby in TeaVM's in-memory file system:
   classpath/**          JRuby's kernel .rb files (core/src/main/ruby), served as uri:classloader:
   lib/ruby/stdlib/**    the pure-Ruby standard library from jruby-stdlib.jar, minus parts that cannot
                         work in a browser (rubygems, bundler, native/Java-backed libraries, tools)
                         plus the lib/ dirs of a few pure-Ruby bundled gems (ostruct, ...)
+  jcodings/tables/*.bin the jcodings character tables (case folding, transcoders, ...)
 """
 import os, sys, zipfile
 
-jar, core_ruby, out = sys.argv[1:4]
+jar, core_ruby, out, jcodings_jar = sys.argv[1:5]
 STD = 'META-INF/jruby.home/lib/ruby/stdlib/'
 GEMS = 'META-INF/jruby.home/lib/ruby/gems/shared/gems/'
 
@@ -62,4 +63,8 @@ with zipfile.ZipFile(jar) as src, zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED
             continue
         seen.add(rel)
         dst.writestr('lib/ruby/stdlib/' + rel, data); count += 1
+    with zipfile.ZipFile(jcodings_jar) as jc:  # jcodings tables (read by the patched ArrayReader)
+        for info in jc.infolist():
+            if info.filename.startswith('tables/') and not info.is_dir():
+                dst.writestr('jcodings/' + info.filename, jc.read(info.filename)); count += 1
 print(f'{out}: {count} files, {os.path.getsize(out)} bytes')

@@ -57,6 +57,8 @@ public class Main {
         System.setProperty("jruby.home", HOME);
         // uri:classloader: resources (JRuby's kernel .rb files) are served from this directory
         System.setProperty("jruby.classloader.root", HOME + "/classpath");
+        // jcodings character tables (read by the patched org.jcodings.util.ArrayReader)
+        System.setProperty("jcodings.tables.dir", HOME + "/jcodings/tables");
         new File("/home").mkdirs();
         new File("/tmp").mkdirs();
     }
