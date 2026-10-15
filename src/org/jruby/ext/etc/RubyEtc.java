@@ -582,8 +582,8 @@ public class RubyEtc {
         try {
             uname.op_aset(context,
                     asSymbol(context, "nodename"),
-                    newString(context, InetAddress.getLocalHost().getHostName()));
-        } catch (UnknownHostException uhe) {
+                    newString(context, "localhost")); // TEAVM: no java.net.InetAddress
+        } catch (RuntimeException uhe) {
             uname.op_aset(context,
                     asSymbol(context, "nodename"),
                     newString(context, "unknown"));

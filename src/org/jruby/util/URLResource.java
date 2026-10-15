@@ -186,46 +186,17 @@ public class URLResource implements FileResource, DummyResourceStat.FileResource
     }
 
     public static FileResource createClassloaderURI(Ruby runtime, String pathname, boolean asFile) {
-        ClassLoader cl = runtime != null ? runtime.getJRubyClassLoader() : RubyInstanceConfig.defaultClassLoader();
-        try {
-            pathname = new URI(pathname.replaceFirst("^/*", "/"))
-                    .normalize().getPath().replaceAll("^/([.][.]/)*", "");
-        }
-        catch (URISyntaxException e) {
-            pathname = pathname.replaceAll("^[.]?/*", "");
-        }
-        final URL url = cl.getResource(pathname);
-        String[] files = null;
-        if (!asFile) {
-            files = listClassLoaderFiles(cl, pathname);
-            if (files == null) { // no .jrubydir found
-                boolean isDirectory = false;
-                // we do not want double entries
-                Set<String> list = new LinkedHashSet<>();
-                list.add("."); list.add("..");
-                try {
-                    // first look at the enum from the classloader
-                    // may or may not contain directory entries
-                    Enumeration<URL> urls = cl.getResources(pathname);
-                    while (urls.hasMoreElements()){
-                        isDirectory = addDirectoryEntries(list, urls.nextElement(), isDirectory);
-                    }
-                    if (runtime != null) {
-                        // we have a runtime, so look at the JRubyClassLoader
-                        // and its parent classloader
-                        isDirectory = addDirectoriesFromClassloader(cl, list, pathname, isDirectory);
-                        isDirectory = addDirectoriesFromClassloader(cl.getParent(), list, pathname, isDirectory);
-                    }
-                    else {
-                        // just look at what we have
-                        isDirectory = addDirectoriesFromClassloader(cl, list, pathname, isDirectory);
-                    }
-                    if (isDirectory) files = list.toArray(new String[list.size()]);
-                }
-                catch (IOException e) { /* we tried */ }
-            }
-        }
-        return new URLResource(URI_CLASSLOADER + '/' + pathname, cl, url == null ? null : pathname, files);
+        // TEAVM: no ClassLoader.getResource(s) URLs; "uri:classloader:" maps onto a directory of the
+        // (virtual) file system given by the jruby.classloader.root property
+        String root = classloaderRoot();
+        if (root == null) return null;
+        pathname = pathname.replaceAll("^[.]?/+", "");
+        return JRubyFile.createResource(runtime, root + "/" + pathname);
+    }
+
+    /** TEAVM: directory that backs uri:classloader: resources, or null. */
+    public static String classloaderRoot() {
+        return SafePropertyAccessor.getProperty("jruby.classloader.root");
     }
 
     private static boolean addDirectoriesFromClassloader(ClassLoader cl, Set<String> list, String pathname, boolean isDirectory) throws IOException {
@@ -372,10 +343,11 @@ public class URLResource implements FileResource, DummyResourceStat.FileResource
     }
 
     public static URL getResourceURL(Ruby runtime, String location) {
-        if (location.startsWith(URI_CLASSLOADER)) {
-            return runtime.getJRubyClassLoader().getResource(location.substring(URI_CLASSLOADER.length() + 1));
-        }
         try {
+            if (location.startsWith(URI_CLASSLOADER)) {
+                // TEAVM: see createClassloaderURI
+                return new URL("file:" + classloaderRoot() + "/" + location.substring(URI_CLASSLOADER.length()).replaceAll("^/+", ""));
+            }
             return new URL(location.replaceFirst("^" + URI, ""));
         }
         catch (MalformedURLException e) {

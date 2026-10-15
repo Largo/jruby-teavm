@@ -281,7 +281,7 @@ public final class Ruby implements Constantizable {
 
         this.objectSpacer = initObjectSpacer(config);
 
-        posix = POSIXFactory.getPOSIX(new JRubyPOSIXHandler(this), config.isNativeEnabled());
+        posix = POSIXFactory.getJavaPOSIX(new JRubyPOSIXHandler(this)); // TEAVM: pure-Java POSIX only (no jnr-ffi)
         filenoUtil = new FilenoUtil(posix);
 
         reinitialize(false);
@@ -1080,12 +1080,7 @@ public final class Ruby implements Constantizable {
         }
 
         if (scriptAndCode != null) {
-            if (config.isShowBytecode()) {
-                TraceClassVisitor tracer = new TraceClassVisitor(new PrintWriter(System.err));
-                ClassReader reader = new ClassReader(scriptAndCode.bytecode());
-                reader.accept(tracer, 0);
-                return getNil();
-            }
+            // TEAVM: no bytecode to show (ASM TraceClassVisitor removed)
 
             return runScript(scriptAndCode.script(), self, wrap);
         } else {
@@ -4531,7 +4526,7 @@ public final class Ruby implements Constantizable {
     public POSIX getNativePosix() {
         POSIX nativePosix = this.nativePosix;
         if (nativePosix == null && config.isNativeEnabled()) {
-            this.nativePosix = nativePosix = POSIXFactory.getNativePOSIX(new JRubyPOSIXHandler(this));
+            this.nativePosix = nativePosix = posix; // TEAVM: no native POSIX
         }
         return nativePosix;
     }

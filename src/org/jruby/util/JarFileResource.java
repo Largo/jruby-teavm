@@ -48,15 +48,15 @@ class JarFileResource extends JarResource {
     }
 
     public FileTime creationTime() {
-        return entry.getCreationTime();
+        return null; // TEAVM: no JarEntry file times
     }
 
     public FileTime lastAccessTime() {
-        return entry.getLastAccessTime();
+        return null; // TEAVM
     }
 
     public FileTime lastModifiedTime() {
-        return entry.getLastModifiedTime();
+        return null; // TEAVM
     }
 
     @Override

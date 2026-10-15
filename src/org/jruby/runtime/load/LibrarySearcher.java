@@ -987,28 +987,7 @@ public class LibrarySearcher {
 
         @Override
         public void load(Ruby runtime, boolean wrap) {
-            try {
-                URL url;
-                if (location.startsWith(URLResource.URI)) {
-                    url = URLResource.getResourceURL(runtime, location);
-                } else {
-                    // convert file urls with !/ into jar urls so the classloader
-                    // can handle them via protocol handler
-                    File f = new File(location);
-                    if (f.exists() || location.contains( "!")){
-                        url = f.toURI().toURL();
-                        if (location.contains( "!")) {
-                            url = new URL( "jar:" + url );
-                        }
-                    } else {
-                        url = new URL(location);
-                    }
-                }
-                runtime.getJRubyClassLoader().addURL(url);
-            }
-            catch (MalformedURLException badUrl) {
-                throw runtime.newIOErrorFromException(badUrl);
-            }
+            // TEAVM: no class loading from jars; Java classes of bundled extensions are compiled in
 
             // If an associated Service library exists, load it as well
             ClassExtensionLibrary serviceExtension = ClassExtensionLibrary.tryFind(runtime, searchName);

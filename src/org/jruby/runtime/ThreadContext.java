@@ -833,8 +833,9 @@ public final class ThreadContext {
         traceType.getFormat().renderBacktrace(backtraceData.getBacktrace(runtime), sb, false);
     }
 
-    public static final StackWalker WALKER = StackWalker.getInstance();
-    public static final StackWalker WALKER8 = new StackWalker8();
+    // TEAVM: no java.lang.StackWalker / Java stack traces; backtraces come from JRuby's frame stack
+    public static final StackWalker WALKER = org.jruby.runtime.backtrace.NoStackWalker.INSTANCE;
+    public static final StackWalker WALKER8 = org.jruby.runtime.backtrace.NoStackWalker.INSTANCE;
 
     /**
      * Create an Array with backtrace information for Kernel#caller

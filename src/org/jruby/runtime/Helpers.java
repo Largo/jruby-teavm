@@ -721,8 +721,8 @@ public class Helpers {
 
         if (hard) {
             if (context.runtime.getInstanceConfig().isMain()) {
-                // JRuby was started through Main, use a hard exit
-                System.exit(status);
+                // TEAVM: no System.exit in the browser; unwind like an embedded runtime
+                return new MainExitException(status, true);
             } else {
                 return new MainExitException(status, true);
             }

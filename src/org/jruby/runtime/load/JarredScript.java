@@ -57,10 +57,8 @@ public class JarredScript implements Library {
 
     public void load(Ruby runtime, boolean wrap) {
         try {
-            URL jarFile = resource.getURL();
-
-            // Make Java class files in the jar reachable from Ruby
-            runtime.getJRubyClassLoader().addURL(jarFile);
+            // TEAVM: no class loading from jars; the Java classes of bundled extensions are compiled in
+            if (false) throw new IOException();
         } catch (IOException e) {
             throw runtime.newIOErrorFromException(e);
         }

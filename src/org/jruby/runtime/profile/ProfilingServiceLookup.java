@@ -144,15 +144,7 @@ public class ProfilingServiceLookup {
      */
     @SuppressWarnings( "unchecked" )
     private Class<? extends ProfilingService> loadServiceClass() {
-
-        ClassLoader cl = getRuntime().getJRubyClassLoader();
-
-        try {
-            return (Class<? extends ProfilingService>) cl.loadClass( getServiceClassName() );
-        } catch (ClassNotFoundException e) {
-            throw new RuntimeException( "Can't load service service class. " + e.getClass().getSimpleName() + ": " + e.getMessage() );
-        }
-
+        throw new RuntimeException("Can't load service class " + getServiceClassName() + " (TeaVM: no class loading by name)"); // TEAVM
     }
 
 }

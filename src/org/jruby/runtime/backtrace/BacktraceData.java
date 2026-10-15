@@ -95,6 +95,22 @@ public class BacktraceData implements Serializable {
         Iterator<StackWalker.StackFrame> stackIter = stackStream.iterator();
         Iterator<BacktraceElement> backIter = rubyTrace.iterator();
 
+        // TEAVM: without a Java stack (NoStackWalker) build the trace from JRuby's own frames only
+        if (!stackIter.hasNext()) {
+            while (backIter.hasNext()) {
+                BacktraceElement rubyFrame = backIter.next();
+                String filename = rubyFrame.filename;
+                if (filename == null) continue;
+                if (TraceType.isExcludedInternal(filename)) {
+                    if (excludeInternal || maskNative) continue;
+                    filename = TraceType.maskInternalFiles(filename);
+                }
+                String name = rubyFrame.method == null || rubyFrame.method.isEmpty() ? "<main>" : rubyFrame.method;
+                if (!consumer.test(new RubyStackTraceElement("RUBY", name, filename, rubyFrame.line + 1, false, FrameType.METHOD))) break;
+            }
+            return;
+        }
+
         // the previously encountered frame, for condensing varargs and actual
         StackWalker.StackFrame previousElement = null;
         while (stackIter.hasNext()) {

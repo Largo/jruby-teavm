@@ -2326,7 +2326,7 @@ public class OpenFile implements Finalizable {
     public static int rbW32WriteConsole(byte[] bytes, int start, int length, Encoding encoding) {
         // The actual port in MRI uses win32 APIs, but System.console seems to do what we want. See jruby/jruby#3292.
         // FIXME: This assumes the System.console() is the right one to write to. Can you have multiple active?
-        System.console().printf("%s", RubyEncoding.decode(bytes, start, length, encoding.getCharset()));
+        System.out.print(RubyEncoding.decode(bytes, start, length, encoding.getCharset())); // TEAVM: no java.io.Console
 
         return length;
     }

@@ -88,13 +88,7 @@ public class ModeFlags implements Cloneable {
     /** try to access special mode flag, failover to default SHARE_DELETE otherwise */
     public static final OpenOption NOSHARE_DELETE;
     static {
-        OpenOption noshareDelete = null;
-        try {
-            noshareDelete = ExtendedOpenOption.NOSHARE_DELETE;
-        } catch (NoClassDefFoundError ncdfe) {
-            // leave null
-        }
-        NOSHARE_DELETE = noshareDelete;
+        NOSHARE_DELETE = null; // TEAVM: no com.sun.nio.file.ExtendedOpenOption
     }
     /** accmode flag, used to mask the read/write mode */
     public static final int ACCMODE = RDWR | WRONLY | RDONLY;

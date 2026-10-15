@@ -43,21 +43,6 @@ public class SelectorFactory {
     private final static int RETRY_MAX = 20; 
     
     public static Selector openWithRetryFrom(Ruby runtime, SelectorProvider provider) throws IOException {
-        int retryCount = 0;
-        while(true) {
-            try {
-                return provider.openSelector();
-            } catch(IOException e) {
-                if(e.getMessage() != null && 
-                   e.getMessage().contains("Unable to establish loopback connection") && 
-                   e.getCause() instanceof BindException &&
-                   retryCount < RETRY_MAX) {
-                    retryCount++;
-                    if (runtime != null) warn(runtime.getCurrentContext(), "try number " + retryCount + " to get a selector");
-                } else {
-                    throw e;
-                }
-            }
-        }
+        throw new IOException("selectors are not supported (TeaVM)"); // TEAVM
     }
 }// SelectorFactory

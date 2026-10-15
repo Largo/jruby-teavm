@@ -10,25 +10,24 @@ JFLAGS="-J-Xmx4g -nowarn -encoding UTF-8 --release 21 -XDignore.symbol.file -Xma
 rm -rf build/anno build/classes build/work && mkdir -p build/gen-s build/anno build/classes build/work/target/generated-sources/org/jruby/gen
 echo "[0/4] compat (TeaVM classlib gap fillers)"
 rm -rf build/compat build/compat-gen && mkdir -p build/compat build/compat-gen/org/teavm/classlib/java/util
-# TCollections: TeaVM 0.16.0's own source + unmodifiableSortedSet (used by joda-time ZoneInfoProvider)
+# compat-ext/**/T*.java.add: TeaVM 0.16.0's own T-class source with the missing members appended
+# (classes earlier on TeaVM's -p win, so these replace the stock ones)
 TVSRC=/root/workspace/jruby-teavm/shared/src/teavm-0.16.0/classlib/src/main/java
-sed '$d' $TVSRC/org/teavm/classlib/java/util/TCollections.java > build/compat-gen/org/teavm/classlib/java/util/TCollections.java
-cat >> build/compat-gen/org/teavm/classlib/java/util/TCollections.java <<'EOT'
-
-    // compat: missing in TeaVM 0.16.0 (read-only callers only)
-    public static <T> java.util.SortedSet<T> unmodifiableSortedSet(java.util.SortedSet<T> s) {
-        return s;
-    }
-}
-EOT
+for add in $(cd compat-ext && find . -name '*.java.add'); do
+  rel=${add%.add}; mkdir -p build/compat-gen/$(dirname $rel)
+  { sed '$d' $TVSRC/$rel; cat compat-ext/$add; } > build/compat-gen/$rel
+done
 TCP=$(ls /root/workspace/jruby-teavm/shared/jars/teavm/lib/*.jar | tr '\n' :)
 javac $JFLAGS -proc:none -cp "$TCP" -d build/compat $(find compat-src build/compat-gen -name '*.java')
+echo "[0b] deps-patches (patched copies of dependency classes; they precede the jars on TeaVM's -p)"
+rm -rf build/deps-patches && mkdir -p build/deps-patches
+javac $JFLAGS -proc:none -cp "$CP" -d build/deps-patches $(find deps-patches/src -name '*.java')
 echo "[1/4] annotation processor"
 javac $JFLAGS -proc:none -cp "$CP" -sourcepath src -implicit:class -d build/anno \
   src/org/jruby/anno/{FrameField,AnnotationBinder,JRubyMethod}.java src/org/jruby/runtime/Visibility.java \
   src/org/jruby/util/{CodegenUtils,SafePropertyAccessor}.java
 echo "[2/4] core + launcher (with AnnotationBinder)"
-find "$here/src" -name '*.java' > build/work/sources.txt
+find "$here/src" "$here/gems-src" -name '*.java' > build/work/sources.txt
 ( cd build/work && javac $JFLAGS -cp "$here/build/anno:$CP" -processorpath "$here/build/anno:$CP" \
     -processor org.jruby.anno.AnnotationBinder -s "$here/build/gen-s" -implicit:none -d "$here/build/classes" @sources.txt ) \
   > build/javac.log 2>&1 || { grep -E 'error:' -A2 build/javac.log | head -150; grep -c 'error:' build/javac.log; exit 1; }

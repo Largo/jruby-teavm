@@ -628,7 +628,8 @@ public class LoadService {
                 classLoader = runtime.getInstanceConfig().getLoader();
             }
 
-            Object libObject = classLoader.loadClass(className).getConstructor().newInstance();
+            Object libObject = BuiltinExtensions.forClassName(className); // TEAVM: no class loading by name
+            if (libObject == null) throw runtime.newLoadError("library '" + libraryName + "' is not available in this build (TeaVM)", libraryName);
             if (libObject instanceof Library) {
                 Library library = (Library)libObject;
                 library.load(runtime, false);
@@ -898,16 +899,17 @@ public class LoadService {
         }
         else {
             debugLogTry("fileInClasspath", name);
-            try
-            {
-                loc = classLoader.getResource(name);
-            }
-            // some classloaders can throw IllegalArgumentException here
-            //  	at org.apache.felix.framework.BundleWiringImpl$BundleClassLoader.getResource(BundleWiringImpl.java:2419) ~[org.apache.felix.framework-4.2.1.jar:na]
-            //  	at java.lang.ClassLoader.getResource(ClassLoader.java:1142) ~[na:1.7.0_65]
-            catch (IllegalArgumentException e)
-            {
-                loc = null;
+            // TEAVM: no ClassLoader.getResource (URLs); classpath resources live in the directory given by
+            // jruby.classloader.root (see URLResource.createClassloaderURI)
+            loc = null;
+            String root = org.jruby.util.URLResource.classloaderRoot();
+            if (root != null) {
+                File file = new File(root + "/" + name.replaceAll("^/+", ""));
+                if (file.isFile()) {
+                    LoadServiceResource foundResource = new LoadServiceResource(file, "uri:classloader:/" + name.replaceAll("^/+", ""), true);
+                    debugLogFound(foundResource);
+                    return foundResource;
+                }
             }
         }
 

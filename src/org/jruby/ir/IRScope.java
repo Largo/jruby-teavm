@@ -671,7 +671,7 @@ public abstract class IRScope implements ParseResult {
 
             if (spec.contains(":") && spec.equals(getFile() + ":" + getLine()) ||
                     spec.equals(getFile())) {
-                return new IGVDumper(getFullyQualifiedName() + "; line " + (getLine() + 1), RubyInstanceConfig.IR_DEBUG_IGV_STDOUT);
+                return null; // TEAVM: no IGV dumping (java.net.Socket)
             }
         }
 

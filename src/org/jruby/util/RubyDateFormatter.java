@@ -655,17 +655,12 @@ public class RubyDateFormatter {
     }
 
     private static int formatWeekYear(DateTime dt, int firstDayOfWeek) {
-        java.util.Calendar dtCalendar = dt.toGregorianCalendar();
-        dtCalendar.setFirstDayOfWeek(firstDayOfWeek);
-        dtCalendar.setMinimalDaysInFirstWeek(7);
-        int value = dtCalendar.get(java.util.Calendar.WEEK_OF_YEAR);
-        if ((value == 52 || value == 53) && (dtCalendar.get(Calendar.MONTH) == Calendar.JANUARY )) {
-            // MRI behavior: Week values are monotonous.
-            // So, weeks that effectively belong to previous year,
-            // will get the value of 0, not 52 or 53, as in Java.
-            value = 0;
-        }
-        return value;
+        // TEAVM: computed directly (MRI strftime %U/%W formula) instead of java.util.GregorianCalendar,
+        // which needs java.util.SimpleTimeZone (missing in TeaVM)
+        int yday = dt.getDayOfYear() - 1;
+        int wday = dt.getDayOfWeek() % 7; // joda: Monday=1 .. Sunday=7 -> Sunday=0
+        if (firstDayOfWeek == java.util.Calendar.SUNDAY) return (yday + 7 - wday) / 7;
+        return (yday + 7 - (wday + 6) % 7) / 7;
     }
 
     private static ByteList formatZone(int colons, int value, RubyTimeOutputFormatter formatter) {

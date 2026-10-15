@@ -114,7 +114,7 @@ class RegularFileResource implements FileResource {
 
     @Override
     public boolean canExecute() {
-        return file.canExecute();
+        return false; // TEAVM: no File.canExecute in TeaVM's class library
     }
 
     public int errno() {

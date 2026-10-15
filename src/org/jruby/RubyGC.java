@@ -189,19 +189,11 @@ public class RubyGC {
     }
 
     public static int getCollectionCount() {
-        int count = 0;
-        for (GarbageCollectorMXBean bean : ManagementFactory.getGarbageCollectorMXBeans()) {
-            count += bean.getCollectionCount();
-        }
-        return count;
+        return 0; // TEAVM: no java.lang.management
     }
 
     public static long getCollectionTime() {
-        long time = 0;
-        for (GarbageCollectorMXBean bean : ManagementFactory.getGarbageCollectorMXBeans()) {
-            time += bean.getCollectionTime();
-        }
-        return time;
+        return 0; // TEAVM: no java.lang.management
     }
 
 }

@@ -53,7 +53,7 @@ public class OSEnvironment {
 
         if ( Ruby.isSecurityRestricted() ) return Collections.emptyMap();
 
-        return asMapOfRubyStrings(runtime, System.getenv());
+        return Collections.emptyMap(); // TEAVM: no process environment
     }
 
     public Map<RubyString, RubyString> getEnvironmentVariableMap(Ruby runtime) {

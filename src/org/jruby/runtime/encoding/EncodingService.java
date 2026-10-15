@@ -93,14 +93,7 @@ public final class EncodingService {
         } catch (Throwable t) {
             // try using System.console
             try {
-                Console console = System.console();
-                if (console != null) {
-                    final String CONSOLE_CHARSET = "cs";
-                    Field fcs = Console.class.getDeclaredField(CONSOLE_CHARSET);
-                    Java.trySetAccessible(fcs);
-                    Charset cs = (Charset) fcs.get(console);
-                    this.consoleEncoding = consoleEncoding = loadEncoding(ByteList.create(cs.name()));
-                }
+                // TEAVM: no java.io.Console reflection; leave it null
             } catch (Throwable e) {
                 // leave it null
             }

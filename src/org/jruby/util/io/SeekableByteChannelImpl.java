@@ -134,7 +134,7 @@ public final class SeekableByteChannelImpl extends AbstractInterruptibleChannel
     private static final Field markField;
 
     static {
-        posField = accessibleField("pos");
+        posField = null; // TEAVM: no reflective access to ByteArrayInputStream internals
         if (posField != null) {
             countField = accessibleField("count");
             markField = accessibleField("mark");

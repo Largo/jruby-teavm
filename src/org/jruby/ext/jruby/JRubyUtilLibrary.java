@@ -160,7 +160,7 @@ public class JRubyUtilLibrary implements Library {
         }
         
         try {
-            Enumeration<URL> e = loader.getResources(name);
+            Enumeration<URL> e = java.util.Collections.emptyEnumeration(); // TEAVM: no ClassLoader.getResources
             while (e.hasMoreElements()) {
                 final URL entry = e.nextElement();
                 if (path) {
@@ -171,8 +171,8 @@ public class JRubyUtilLibrary implements Library {
                     resources.append(context, newString(context, entry.toString())); // toExternalForm
                 }
             }
-        } catch (IOException ex) {
-            throw context.runtime.newIOErrorFromException(ex);
+        } finally {
+            // TEAVM: no IOException without ClassLoader.getResources
         }
         return resources;
     }
@@ -243,50 +243,15 @@ public class JRubyUtilLibrary implements Library {
     }
 
     private static boolean loadExtension(ThreadContext context, final String className) {
+        // TEAVM: extensions come from a static table (no Class.forName / reflective construction)
         var runtime = context.runtime;
-        Class<?> clazz = Java.getJavaClass(context, className);
-        // 1. BasicLibraryService interface
-        if (BasicLibraryService.class.isAssignableFrom(clazz)) {
-            try {
-                return ((BasicLibraryService) clazz.getConstructor().newInstance()).basicLoad(runtime);
-            } catch (org.jruby.exceptions.Exception e) {
-                // propagate Ruby exceptions as-is
-                throw e;
-            } catch (ReflectiveOperationException e) {
-                final RaiseException ex = runtime.newNameError("cannot instantiate (ext) Java class " + className, className, e, true);
-                ex.initCause(e); throw ex;
-            } catch (Exception e) {
-                final RaiseException ex = runtime.newNameError("cannot load (ext) (" + className + ")", (String) null, e, true);
-                ex.initCause(e); throw ex;
-            }
-        }
-        // 2 org.jruby.runtime.load.Library
-        if (Library.class.isAssignableFrom(clazz)) {
-            try {
-                ((Library) clazz.getConstructor().newInstance()).load(runtime, false);
-                return true;
-            } catch (org.jruby.exceptions.Exception e) {
-                // propagate Ruby exceptions as-is
-                throw e;
-            } catch (ReflectiveOperationException e) {
-                final RaiseException ex = runtime.newNameError("cannot instantiate (ext) Java class " + className, className, e, true);
-                ex.initCause(e);
-                throw ex;
-            } catch (java.lang.Exception e) {
-                final RaiseException ex = runtime.newNameError("cannot load (ext) (" + className + ")", (String) null, e, true);
-                ex.initCause(e); throw ex;
-            }
-        }
-        // 3. public static void/boolean load(Ruby runtime) convention
+        org.jruby.runtime.load.Library library = org.jruby.runtime.load.BuiltinExtensions.forClassName(className);
+        if (library == null) throw runtime.newLoadError("extension " + className + " is not available in this build (TeaVM)", className);
         try {
-            Object result = clazz.getMethod("load", Ruby.class).invoke(null, runtime);
-            return (result instanceof Boolean) && ! ((Boolean) result).booleanValue() ? false : true;
-        } catch (org.jruby.exceptions.Exception e) {
-            // propagate Ruby exceptions as-is
-            throw e;
-        } catch (java.lang.Exception e) {
-            final RaiseException ex = runtime.newNameError("cannot load (ext) (" + className + ")", (String) null, e, true);
-            ex.initCause(e); throw ex;
+            library.load(runtime, false);
+            return true;
+        } catch (java.io.IOException e) {
+            throw runtime.newIOErrorFromException(e);
         }
     }
 

@@ -136,7 +136,7 @@ public class RubyInstanceConfig {
 
     private void initEnvironment() {
         try {
-            setEnvironment(System.getenv());
+            setEnvironment(new java.util.HashMap<>()); // TEAVM: no process environment (System.getenv())
         }
         catch (SecurityException se) { /* ignore missing getenv permission */ }
     }
@@ -306,9 +306,7 @@ public class RubyInstanceConfig {
             newJRubyHome = SafePropertyAccessor.getProperty("jruby.home");
         }
 
-        if (newJRubyHome == null && getLoader().getResource("META-INF/jruby.home/.jrubydir") != null) {
-            newJRubyHome = "uri:classloader://META-INF/jruby.home";
-        }
+        // TEAVM: no ClassLoader.getResource; jruby.home must be given as a property
         if (newJRubyHome != null) {
             // verify it if it's there
             newJRubyHome = verifyHome(newJRubyHome, error);
@@ -1851,8 +1849,7 @@ public class RubyInstanceConfig {
     private static int parseJavaVersion(String givenVersion) {
         try {
             int version = Integer.parseInt(givenVersion);
-            Field versionField = Opcodes.class.getField("V" + version);
-            return (Integer) versionField.get(null);
+            return version >= 1 ? 44 + version : -1; // TEAVM: no ASM Opcodes; class file major version = 44 + Java version
         } catch (Exception e) {
             // return -1 below
         }

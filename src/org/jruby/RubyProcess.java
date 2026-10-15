@@ -1505,11 +1505,8 @@ public class RubyProcess {
         Times tms = context.runtime.getPosix().times();
         double utime = 0.0d, stime = 0.0d, cutime = 0.0d, cstime = 0.0d;
         if (tms == null) {
-            ThreadMXBean bean = ManagementFactory.getThreadMXBean();
-            if(bean.isCurrentThreadCpuTimeSupported()) {
-                cutime = utime = bean.getCurrentThreadUserTime();
-                cstime = stime = bean.getCurrentThreadCpuTime() - bean.getCurrentThreadUserTime();
-            }
+            // TEAVM: no java.lang.management; report wall-clock time since start as user time
+            cutime = utime = (System.currentTimeMillis() - context.runtime.getStartTime()) * 1000000.0;
         } else {
             utime = (double)tms.utime();
             stime = (double)tms.stime();

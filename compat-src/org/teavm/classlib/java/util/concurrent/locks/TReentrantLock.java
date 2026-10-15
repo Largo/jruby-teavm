@@ -91,6 +91,14 @@ public class TReentrantLock implements TLock {
         return 0;
     }
 
+    public int getWaitQueueLength(TCondition condition) {
+        return 0;
+    }
+
+    public boolean hasWaiters(TCondition condition) {
+        return false;
+    }
+
     protected Thread getOwner() {
         return owner;
     }

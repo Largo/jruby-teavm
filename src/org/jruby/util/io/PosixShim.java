@@ -297,8 +297,8 @@ public class PosixShim {
     public Channel[] pipe() {
         clear();
         try {
-            Pipe pipe = Pipe.open();
-            Channel source = pipe.source(), sink = pipe.sink();
+            if (true) throw new IOException("IO.pipe is not supported (TeaVM: no java.nio.channels.Pipe)"); // TEAVM
+            Channel source = null, sink = null;
 
             if (posix.isNative() && !Platform.IS_WINDOWS) {
                 // set cloexec if possible

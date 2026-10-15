@@ -2505,9 +2505,7 @@ public class RubyDate extends RubyObject {
         if (target == Date.class || target == Comparable.class || target == Object.class) {
             return target.cast(toDate());
         }
-        if (target == Calendar.class || target == GregorianCalendar.class) {
-            return target.cast(dt.toGregorianCalendar());
-        }
+        // TEAVM: no Calendar conversion (joda toGregorianCalendar needs java.util.SimpleTimeZone)
 
         // target == Comparable.class and target == Object.class already handled above
         if (target.isAssignableFrom(DateTime.class) && target != Serializable.class) {
@@ -2515,17 +2513,7 @@ public class RubyDate extends RubyObject {
         }
 
         // SQL
-        if (target == java.sql.Date.class) {
-            return target.cast(new java.sql.Date(dt.getMillis()));
-        }
-        if (target == java.sql.Time.class) {
-            return target.cast(new java.sql.Time(dt.getMillis()));
-        }
-        if (target == java.sql.Timestamp.class) {
-            java.sql.Timestamp timestamp = new java.sql.Timestamp(dt.getMillis());
-            timestamp.setNanos(getNanos());
-            return target.cast(timestamp);
-        }
+        // TEAVM: no java.sql in TeaVM's class library
 
         // Java 8
         if (target != Serializable.class) {

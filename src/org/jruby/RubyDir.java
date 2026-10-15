@@ -1173,10 +1173,7 @@ public class RubyDir extends RubyObject implements Closeable {
             final String path = getPath();
             return path == null ? null : (T) new File(path);
         }
-        if (target == Path.class || target == Watchable.class) {
-            final String path = getPath();
-            return path == null ? null : (T) FileSystems.getDefault().getPath(path);
-        }
+        // TEAVM: no java.nio.file.Watchable/Path conversion
         return super.toJava(target);
     }
 

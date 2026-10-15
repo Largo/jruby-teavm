@@ -906,7 +906,7 @@ public abstract class RubyFixnum extends RubyInteger implements Constantizable, 
     public IRubyObject op_mul(ThreadContext context, long other) {
         long value = this.getValue();
         long low = value * other;
-        long high = Math.multiplyHigh(value, other);
+        long high = multiplyHigh(value, other); // TEAVM: no Math.multiplyHigh
         if ((high == 0 && low >= 0) // result is zero or positive and < MAX
                 || (high == -1 && low < 0)) { // result is negative and >= MIN
             return asFixnum(context, low);
@@ -1772,5 +1772,17 @@ public abstract class RubyFixnum extends RubyInteger implements Constantizable, 
     @Override
     public IRubyObject taint(ThreadContext context) {
         return this;
+    }
+
+    // TEAVM: Math.multiplyHigh (Java 9+) is missing in TeaVM's class library; same algorithm as the JDK
+    private static long multiplyHigh(long x, long y) {
+        long x1 = x >> 32, x2 = x & 0xFFFFFFFFL;
+        long y1 = y >> 32, y2 = y & 0xFFFFFFFFL;
+        long z2 = x2 * y2;
+        long t = x1 * y2 + (z2 >>> 32);
+        long z1 = t & 0xFFFFFFFFL;
+        long z0 = t >> 32;
+        z1 += x2 * y1;
+        return x1 * y1 + z0 + (z1 >> 32);
     }
 }
