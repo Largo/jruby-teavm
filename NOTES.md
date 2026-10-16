@@ -11,7 +11,7 @@ are in `deps-patches/deps.patch`; JDK gap fillers for TeaVM are in `compat-src/`
 | `jruby-teavm.patch` (86 files) | edits to JRuby core + 6 new JRuby classes + launcher | JRuby design issues (invokedynamic, runtime codegen, reflection by name, native IO) |
 | `jruby-teavm.prune.txt` (301 files) | deleted areas: JIT backend, JMX, embed/JSR223/OSGi, FFI, sockets, Java codegen, main, ant | not usable in a browser; deleting beats stubbing |
 | `compat-src/org/teavm/classlib/java/**` (34 classes) | missing JDK classes as TeaVM `T`-classes | JDK API gaps of TeaVM; upstreamable to TeaVM |
-| `compat-ext/**.java.add` (3) | members appended to TeaVM's own `TRuntime`, `TThread`, `TCollections` | missing methods on classes TeaVM has. Classes earlier on TeaVM's `-p` win (it reads class files in `-p` order), so the extended copies replace the stock ones |
+| `compat-ext/**.java.add` (3), `**.java.sed` (1) | members appended to TeaVM's own `TRuntime`, `TThread`, `TCollections`; one bug fix in `TFileInputStream` | missing methods on classes TeaVM has. Classes earlier on TeaVM's `-p` win (it reads class files in `-p` order), so the extended copies replace the stock ones |
 | `deps-patches/src` (4 files) | patched copies of `jnr.posix.JavaFileStat`, `jnr.posix.JavaLibCHelper`, `jnr.constants.ConstantSet`, `org.jcodings.util.ArrayReader` | dependency code JRuby can't fix from its side; they precede the jars on `-p` |
 | `gems-src/` | `stringio` 3.2.0 and `strscan` 3.1.8 Java sources (default gems) | their jars in jruby-stdlib have no `$POPULATOR`s; compiling them with JRuby's AnnotationBinder makes them bindable without reflection. `StringIO` drops its MethodHandle compatibility shims |
 | `web/` | REPL page, smoke page, wasm page | |
@@ -63,7 +63,11 @@ wasm's static types) -> `TURLClassLoader` shape-only compat -> 0.
 10. wasm-gc: `Helpers.errnoFromException` rethrow-and-multi-catch produced invalid `br_on_cast` -> instanceof chain.
 11. wasm-gc: the loader's `createWeakRef` does `new WeakRef(null)` for `new WeakReference(null)` -> the copied
     loader returns an empty ref for null (sed in build.sh).
-12. joda-time: no tz database resources -> `UTCProvider` + default UTC zone set in the launcher.
+12. joda-time: no tz database resources. `DateTimeZone.setProvider` needs `SecurityManager.checkPermission`
+    (missing), so instead the compiled tz database from the joda jar ships in `stdlib.zip` and
+    `org.joda.time.DateTimeZone.Folder` points at it; `user.timezone` is the browser's zone (`Intl`).
+13. TeaVM bug: `FileInputStream.read()` sign-extends (`buffer[0]` instead of `buffer[0] & 0xFF`), so
+    `DataInputStream` hit EOF on any byte >= 0x80 (joda zone files) -> `compat-ext/.../TFileInputStream.java.sed`.
 
 ## JRuby source changes, by area (all marked `// TEAVM:`)
 
@@ -147,7 +151,6 @@ SelectorProvider}, Interruptible/Gathering/ScatteringByteChannel, a few exceptio
 * Locks never block: two Ruby threads contending for one Mutex raise instead of waiting. Thread/Fiber handoff via
   queues works (TeaVM's ArrayBlockingQueue suspends properly).
 * Code that blocks must run through `rubyEvalAsync` (the REPL and tests do); `rubyEval` is synchronous.
-* Time zones: UTC only.
 * wasm-gc: boots and runs non-blocking code; Fiber/`Enumerator#next` crash in TeaVM 0.16.0's wasm coroutine
   runtime (`Maximum call stack size exceeded` in `org.teavm.runtime.Fiber.reversePush`).
 * Backtraces have file:line but every frame is labelled like a method (no `<class:...>`/`block in`), because the

@@ -107,17 +107,20 @@
  {
   "name": "Enumerator#next (fiber)",
   "code": "e = [1,2,3].each; p e.next, e.next",
-  "out": "1\n2\n"
+  "out": "1\n2\n",
+  "blocking": true
  },
  {
   "name": "Fiber",
   "code": "f = Fiber.new { Fiber.yield 1; 2 }; p f.resume, f.resume",
-  "out": "1\n2\n"
+  "out": "1\n2\n",
+  "blocking": true
  },
  {
   "name": "Thread#value",
   "code": "p Thread.new { 40 + 2 }.value",
-  "out": "42\n"
+  "out": "42\n",
+  "blocking": true
  },
  {
   "name": "Data + pattern matching",
