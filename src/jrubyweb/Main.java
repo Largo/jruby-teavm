@@ -178,6 +178,7 @@ public class Main {
 
     /** A Java exception that reached the top level, named like JRuby does: "Java::JavaLang::ArithmeticException: / by zero". */
     private static String javaError(Throwable t) {
+        if (runtime.getObject().getConstantNoConstMissing(runtime.getCurrentContext(), "JavaUtilities") == null) return "Java " + t; // not loaded
         try {
             String name = JavaUtil.convertJavaToUsableRubyObject(runtime, t).getMetaClass().getName();
             String message = t.getMessage();

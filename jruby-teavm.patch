@@ -1,9 +1,9 @@
 diff --git a/src/jrubyweb/Main.java b/src/jrubyweb/Main.java
 new file mode 100644
-index 0000000..7c3e29c
+index 0000000..52589f8
 --- /dev/null
 +++ b/src/jrubyweb/Main.java
-@@ -0,0 +1,265 @@
+@@ -0,0 +1,297 @@
 +package jrubyweb;
 +
 +import java.io.ByteArrayInputStream;
@@ -21,6 +21,7 @@ index 0000000..7c3e29c
 +import org.jruby.Ruby;
 +import org.jruby.RubyInstanceConfig;
 +import org.jruby.exceptions.RaiseException;
++import org.jruby.javasupport.JavaUtil;
 +import org.jruby.runtime.builtin.IRubyObject;
 +import org.teavm.jso.JSExport;
 +import org.teavm.jso.JSFunctor;
@@ -52,10 +53,14 @@ index 0000000..7c3e29c
 +        System.setProperty("jruby.jit.threshold", "-1");
 +        System.setProperty("jruby.parser.prism", "false");
 +        System.setProperty("jruby.reify.variables", "false");
++        // Java interfaces implemented in Ruby (blocks, Iface.impl, include Iface) use java.lang.reflect.Proxy, whose
++        // classes TeaVM generates at build time; JRuby's default generates bytecode at runtime
++        System.setProperty("jruby.interfaces.useProxy", "true");
 +        System.setProperty("os.name", "Linux");
 +        System.setProperty("os.arch", "x86_64");
 +        System.setProperty("os.version", "browser");
 +        System.setProperty("java.vm.name", "TeaVM");
++        System.setProperty("java.vendor", "TeaVM");
 +        System.setProperty("java.version", "21");
 +        System.setProperty("java.specification.version", "21");
 +        System.setProperty("file.encoding", "UTF-8");
@@ -127,12 +132,27 @@ index 0000000..7c3e29c
 +        config.setJRubyHome(HOME);
 +        PrintStream out = new PrintStream(new Tee(captured, System.out), true);
 +        PrintStream err = new PrintStream(new Tee(captured, System.err), true);
++        System.setOut(out); // Java's System.out (java.lang.System.out.println from Ruby) goes to the output too
 +        config.setInput(new ByteArrayInputStream(new byte[0]));
 +        config.setOutput(out);
 +        config.setError(err);
 +        runtime = Ruby.newInstance(config);
++        runtime.evalScriptlet(LAZY_JAVA);
 +        return describe();
 +    }
++
++    /**
++     * JRuby's Java integration (the classes of java-classes.txt) is loaded on first use instead of at boot, where it
++     * would cost about 0.2 s: by require 'java', by the Java constant, or by Kernel#java/javax/javafx/com/org and
++     * java_import, whose stubs below are replaced by the real methods when the integration loads.
++     */
++    private static final String LAZY_JAVA = String.join("\n",
++            "Object.autoload :Java, 'java'",
++            "module Kernel",
++            "  %i[java javax javafx com org java_import].each do |name|",
++            "    define_method(name) { |*args, &block| require 'java'; __send__(name, *args, &block) }",
++            "  end",
++            "end");
 +
 +    private static String describe() {
 +        return runtime.evalScriptlet("RUBY_DESCRIPTION").toString();
@@ -155,11 +175,23 @@ index 0000000..7c3e29c
 +            } catch (Throwable ignored) {
 +            }
 +        } catch (Throwable t) {
-+            error = "Java " + t;
++            error = javaError(t);
 +        }
 +        runtime.getGlobalVariables().get("$stdout").callMethod(runtime.getCurrentContext(), "flush");
 +        String out = new String(captured.toByteArray(), StandardCharsets.UTF_8);
 +        return "{\"out\":" + json(out) + ",\"result\":" + json(result) + ",\"error\":" + json(error) + "}";
++    }
++
++    /** A Java exception that reached the top level, named like JRuby does: "Java::JavaLang::ArithmeticException: / by zero". */
++    private static String javaError(Throwable t) {
++        if (runtime.getObject().getConstantNoConstMissing(runtime.getCurrentContext(), "JavaUtilities") == null) return "Java " + t; // not loaded
++        try {
++            String name = JavaUtil.convertJavaToUsableRubyObject(runtime, t).getMetaClass().getName();
++            String message = t.getMessage();
++            return message == null || message.isEmpty() ? name : name + ": " + message;
++        } catch (Throwable ignored) {
++            return "Java " + t;
++        }
 +    }
 +
 +    /** Callback receiving the JSON result of {@link #rubyEvalAsync}. */
@@ -270,7 +302,7 @@ index 0000000..7c3e29c
 +    }
 +}
 diff --git a/src/org/jruby/Ruby.java b/src/org/jruby/Ruby.java
-index 6f7853e..aa0990e 100644
+index 6f7853e..4262af0 100644
 --- a/src/org/jruby/Ruby.java
 +++ b/src/org/jruby/Ruby.java
 @@ -103,7 +103,6 @@ import org.jruby.exceptions.MainExitException;
@@ -554,9 +586,9 @@ index 6f7853e..aa0990e 100644
 -            loadService.provide("java.rb");
 -            loadService.provide("jruby/util.rb");
 -        }
-+        // TEAVM: no Java integration in the browser; only JRuby::Util (needed by jruby/kernel.rb)
++        // TEAVM: Java integration (the classes of the build-time list java-classes.txt) is not loaded at boot (~0.2 s
++        // in a browser) but by require 'java' (lib/ruby/stdlib/java.rb -> JRuby::Util.load_ext); only JRuby::Util here
 +        new JRubyUtilLibrary().load(context.runtime, false);
-+        loadService.provide("java.rb");
 +        loadService.provide("jruby/util.rb");
      }
  
@@ -3470,8 +3502,99 @@ index c81ef34..bd654fa 100644
  
          Helpers.addInstanceMethod(rubyClass, methodName, newMethod, currVisibility, context);
      }
+diff --git a/src/org/jruby/java/proxies/ConcreteJavaProxy.java b/src/org/jruby/java/proxies/ConcreteJavaProxy.java
+index e04c6a3..d94d794 100644
+--- a/src/org/jruby/java/proxies/ConcreteJavaProxy.java
++++ b/src/org/jruby/java/proxies/ConcreteJavaProxy.java
+@@ -143,26 +143,9 @@ public class ConcreteJavaProxy extends JavaProxy {
+             final RubyClass parent = (RubyClass) self;
+             if (parent.getJavaProxy()) return newMethod;
+ 
+-            // overridden class: reify and re-lookup new as reification changes it
+-            if (parent.reifiedClass() == null) {
+-                parent.reifyWithAncestors();
+-                if (parent.reifiedClass() == null) {
+-                    throw typeError(context, "requested class " + parent.getName(context) + " was not reifiable");
+-                }
+-            }
+-
+-            final RubyClass singleton = parent.singletonClass(context);
+-            final DynamicMethod method = singleton.searchMethod("new");
+-            if (method instanceof NewMethodReified) return method;
+-
+-            final NewMethodReified reified = new NewMethodReified(parent, parent.getReifiedJavaClass());
+-            // only install if the current singleton `new` is our own NewMethod;
+-            // a user-defined `def self.new` must stay in place (its super will find NewMethodReified
+-            // through the normal reification path via StaticJCreateMethod/setProxyClassReified)
+-            if (method instanceof NewMethod) {
+-                singleton.addMethod(context, "new", reified);
+-            }
+-            return reified;
++            // TEAVM: a Ruby subclass of a Java class needs a generated (reified) Java class: no bytecode generation
++            throw typeError(context, "requested class " + parent.getName(context) + " was not reifiable" +
++                    " (Ruby subclasses of Java classes need runtime class generation, not available in this build)");
+         }
+ 
+         @Override
+diff --git a/src/org/jruby/java/proxies/JavaInterfaceTemplate.java b/src/org/jruby/java/proxies/JavaInterfaceTemplate.java
+index 39dc3b8..d9d4a8d 100644
+--- a/src/org/jruby/java/proxies/JavaInterfaceTemplate.java
++++ b/src/org/jruby/java/proxies/JavaInterfaceTemplate.java
+@@ -147,7 +147,8 @@ public class JavaInterfaceTemplate {
+ 
+                 // The replacement "new" allocates and inits the Ruby object as before, but
+                 // also instantiates our proxified Java object by calling __jcreate!
+-                final ObjectAllocator proxyAllocator = clazz.getAllocator();
++                // TEAVM: Iface.impl's anonymous class has no allocator yet (RubyClass.newClass sets none); use the superclass's
++                final ObjectAllocator proxyAllocator = clazz.getAllocator() != null ? clazz.getAllocator() : clazz.getSuperClass().getRealClass().getAllocator();
+                 clazz.allocator((runtime, klazz) -> {
+                     IRubyObject newObj = proxyAllocator.allocate(runtime, klazz);
+                     Helpers.invoke(runtime.getCurrentContext(), newObj, "__jcreate!");
+diff --git a/src/org/jruby/java/proxies/JavaProxy.java b/src/org/jruby/java/proxies/JavaProxy.java
+index dd60046..6763038 100644
+--- a/src/org/jruby/java/proxies/JavaProxy.java
++++ b/src/org/jruby/java/proxies/JavaProxy.java
+@@ -457,34 +457,14 @@ public class JavaProxy extends RubyObject {
+ 
+     @JRubyMethod
+     public IRubyObject marshal_dump(ThreadContext context) {
+-        if (!Serializable.class.isAssignableFrom(object.getClass())) {
+-            throw typeError(context, "Java type is not serializable, cannot be marshaled " + getJavaClass());
+-        }
+-        try {
+-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+-            new ObjectOutputStream(bytes).writeObject(object);
+-            return newString(context, new ByteList(bytes.toByteArray(), false));
+-        } catch (IOException ex) {
+-            throw typeError(context, "Java type is not serializable: " + ex.getMessage());
+-        }
++        // TEAVM: no Java serialization (java.io.ObjectOutputStream) in TeaVM's class library
++        throw typeError(context, "Java type is not serializable, cannot be marshaled " + getJavaClass());
+     }
+ 
+     @JRubyMethod
+     public IRubyObject marshal_load(final ThreadContext context, final IRubyObject str) {
+-        try {
+-            ByteList byteList = str.convertToString().getByteList();
+-            ByteArrayInputStream bytes = new ByteArrayInputStream(byteList.getUnsafeBytes(), byteList.getBegin(), byteList.getRealSize());
+-
+-            this.object = new JRubyObjectInputStream(context.runtime, bytes).readObject();
+-
+-            return this;
+-        }
+-        catch (IOException ex) {
+-            throw context.runtime.newIOErrorFromException(ex);
+-        }
+-        catch (ClassNotFoundException ex) {
+-            throw typeError(context, "Class not found unmarshaling Java type: " + ex.getLocalizedMessage());
+-        }
++        // TEAVM: no Java serialization (java.io.ObjectInputStream) in TeaVM's class library
++        throw typeError(context, "Java type cannot be unmarshaled (no Java serialization) " + getJavaClass());
+     }
+ 
+     /**
 diff --git a/src/org/jruby/javasupport/Java.java b/src/org/jruby/javasupport/Java.java
-index b1adafa..de4b41b 100644
+index b1adafa..5a0709b 100644
 --- a/src/org/jruby/javasupport/Java.java
 +++ b/src/org/jruby/javasupport/Java.java
 @@ -83,8 +83,6 @@ import org.jruby.java.addons.ClassJavaAddons;
@@ -3483,35 +3606,35 @@ index b1adafa..de4b41b 100644
  import org.jruby.java.dispatch.CallableSelector;
  import org.jruby.java.dispatch.CallableSelector.CallableCache;
  import org.jruby.java.proxies.ArrayJavaProxy;
-@@ -292,14 +290,8 @@ public class Java implements Library {
-      * @see JavaUtil#convertJavaToUsableRubyObject
-      */
-     public static IRubyObject getInstance(Ruby runtime, Object rawJavaObject, boolean forceCache) {
--        if (rawJavaObject != null) {
--            RubyClass proxyClass = (RubyClass) getProxyClass(runtime.getCurrentContext(), rawJavaObject.getClass());
-+        // TEAVM: no Java integration in the browser; raw Java objects are not proxied (they become nil)
+@@ -134,7 +132,7 @@ public class Java implements Library {
+         org.jruby.javasupport.ext.JavaNio.define(context);
+         org.jruby.javasupport.ext.JavaNet.define(context);
+         org.jruby.javasupport.ext.JavaMath.define(context);
+-        org.jruby.javasupport.ext.JavaTime.define(context);
++        // TEAVM: no java.time in TeaVM's class library (JavaTime extensions skipped)
  
--            if (OBJECT_PROXY_CACHE || forceCache || proxyClass.getCacheProxy()) {
--                return runtime.getJavaSupport().getObjectProxyCache().getOrCreate(rawJavaObject, proxyClass);
--            }
--            return allocateProxy(rawJavaObject, proxyClass);
--        }
-         return runtime.getNil();
-     }
+         // initialize java.lang.Object proxy early
+         RubyClass objectClass = (RubyClass) getProxyClass(context, java.lang.Object.class);
+@@ -147,7 +145,7 @@ public class Java implements Library {
+                 superClass(objectClass).
+                 include(context, Enumerable);
  
-@@ -443,10 +435,7 @@ public class Java implements Library {
+-        RubyClassPathVariable.createClassPathVariable(context, Enumerable, Object);
++        // TEAVM: no $CLASSPATH (no class loading at runtime)
  
-     @SuppressWarnings("deprecation")
-     public static RubyModule getProxyClass(ThreadContext context, final Class<?> clazz) {
--        var javaSupport = context.runtime.getJavaSupport();
--        RubyModule proxy = javaSupport.getUnfinishedProxy(clazz);
--
--        return proxy != null ? proxy : javaSupport.getProxyClassFromCache(clazz);
-+        throw org.jruby.util.Unsupported.feature("Java integration (proxy class for " + clazz.getName() + ")"); // TEAVM
-     }
+         // (legacy) JavaClass compatibility:
+         Java.defineConstant(context, "JavaClass", getProxyClass(context, java.lang.Class.class)).
+@@ -949,7 +947,8 @@ public class Java implements Library {
+                 if ( javaClass != null ) {
+                     result = javaClass;
+                 } else {
+-                    if (!allowUppercasePackageNames(context)) throw nameError(context, "missing class name " + fullName, fullName);
++                    if (!allowUppercasePackageNames(context)) throw nameError(context, "missing class name " + fullName +
++                            (JavaClassRegistry.isInstalled() ? " (not in this build's java-classes.txt)" : ""), fullName); // TEAVM
  
-     // expected to handle Java proxy (Ruby) sub-classes as well
-@@ -1381,7 +1370,7 @@ public class Java implements Library {
+                     // for those not hip to conventions and best practices, we'll try as a package
+                     result = getJavaPackageModule(context, fullName); // NOTE result = getPackageModule(runtime, name);
+@@ -1381,7 +1380,7 @@ public class Java implements Library {
              proxyImplClass = Class.forName(implClassName, true, jrubyClassLoader);
          }
          catch (ClassNotFoundException ex) {
@@ -3520,7 +3643,17 @@ index b1adafa..de4b41b 100644
          }
  
          try {
-@@ -1411,11 +1400,7 @@ public class Java implements Library {
+@@ -1395,7 +1394,8 @@ public class Java implements Library {
+ 
+     // NOTE: only used when java.lang.reflect.Proxy is to be used for interface impls (by default its not)
+     private static Object newProxyInterfaceImpl(final IRubyObject wrapper, final Class[] interfaces, final ClassLoader loader) {
+-        return Proxy.newProxyInstance(loader, interfaces, new InterfaceProxyHandler(wrapper, interfaces));
++        // TEAVM: no JRubyClassLoader; java.lang.reflect.Proxy classes are generated at build time (java-classes.txt)
++        return Proxy.newProxyInstance(loader != null ? loader : Java.class.getClassLoader(), interfaces, new InterfaceProxyHandler(wrapper, interfaces));
+     }
+ 
+     /**
+@@ -1411,11 +1411,7 @@ public class Java implements Library {
       */
      public static <T> Constructor<? extends BlockInterfaceTemplate> getBlockToInterfaceConstructor(final Ruby runtime,
                                                                                                     final Class<T> targetType) {
@@ -3533,7 +3666,7 @@ index b1adafa..de4b41b 100644
      }
  
      /**
-@@ -1572,7 +1557,7 @@ public class Java implements Library {
+@@ -1572,7 +1568,7 @@ public class Java implements Library {
          	//TODO: test java reified?
              Class<?> superClass = clazz.getSuperClass().getRealClass().reifiedClass();
              if ( superClass == null ) superClass = RubyObject.class;
@@ -3542,7 +3675,7 @@ index b1adafa..de4b41b 100644
  
              // add a default initialize if one does not already exist and this is a Java-hierarchy class
              if ( NEW_STYLE_EXTENSION &&
-@@ -1722,7 +1707,7 @@ public class Java implements Library {
+@@ -1722,7 +1718,7 @@ public class Java implements Library {
       * using.
       */
      public static <T extends AccessibleObject & Member> boolean trySetAccessible(T member) {
@@ -3551,6 +3684,95 @@ index b1adafa..de4b41b 100644
      }
  
      /**
+@@ -1735,6 +1731,6 @@ public class Java implements Library {
+      * using.
+      */
+     public static <T extends AccessibleObject & Member> boolean isAccessible(T member) {
+-        return Modules.isAccessible(member, Java.class);
++        return true; // TEAVM: no module system; TeaVM's reflection does no access checks
+     }
+ }
+diff --git a/src/org/jruby/javasupport/JavaClassRegistry.java b/src/org/jruby/javasupport/JavaClassRegistry.java
+new file mode 100644
+index 0000000..6857eba
+--- /dev/null
++++ b/src/org/jruby/javasupport/JavaClassRegistry.java
+@@ -0,0 +1,39 @@
++package org.jruby.javasupport;
++
++import java.util.ServiceLoader;
++
++/**
++ * TEAVM: closed-world lookup of the Java classes that Ruby code may load by name.
++ *
++ * An ahead-of-time compiled runtime (TeaVM) has no class loading: only classes known at build time exist, and
++ * only those with reflection metadata can be proxied. A build step generates an implementation of this interface
++ * (a switch over the class names of a fixed list, returning class literals) and registers it in
++ * META-INF/services. When a registry is present, {@link JavaSupport#loadJavaClass(String, boolean)} finds
++ * classes only through it; without one (the JVM) nothing changes.
++ */
++public interface JavaClassRegistry {
++    /** @return the class of the given binary name, or null if it is not available */
++    Class<?> forName(String className);
++
++    /** @return true if a registry is installed (class loading by name is then limited to it) */
++    static boolean isInstalled() {
++        return Holder.REGISTRIES.length > 0;
++    }
++
++    static Class<?> lookup(String className) {
++        for (JavaClassRegistry registry : Holder.REGISTRIES) {
++            Class<?> klass = registry.forName(className);
++            if (klass != null) return klass;
++        }
++        return null;
++    }
++
++    final class Holder {
++        static final JavaClassRegistry[] REGISTRIES;
++        static {
++            java.util.ArrayList<JavaClassRegistry> list = new java.util.ArrayList<>();
++            for (JavaClassRegistry registry : ServiceLoader.load(JavaClassRegistry.class)) list.add(registry);
++            REGISTRIES = list.toArray(new JavaClassRegistry[0]);
++        }
++    }
++}
+diff --git a/src/org/jruby/javasupport/JavaSupport.java b/src/org/jruby/javasupport/JavaSupport.java
+index e06f8c6..98797e3 100644
+--- a/src/org/jruby/javasupport/JavaSupport.java
++++ b/src/org/jruby/javasupport/JavaSupport.java
+@@ -343,6 +343,11 @@ public abstract class JavaSupport {
+     public Class<?> loadJavaClass(String className, boolean initialize) throws ClassNotFoundException {
+         Class<?> primitiveClass;
+         if ((primitiveClass = JavaUtil.getPrimitiveClass(className)) == null) {
++            if (JavaClassRegistry.isInstalled()) { // TEAVM: closed world, only the build-time class list
++                Class<?> klass = JavaClassRegistry.lookup(className);
++                if (klass == null) throw new ClassNotFoundException(className + " (not in this build's java-classes.txt)");
++                return klass;
++            }
+             if (!Ruby.isSecurityRestricted()) {
+                 for (Loader loader : runtime.getInstanceConfig().getExtraLoaders()) {
+                     try {
+diff --git a/src/org/jruby/javasupport/binding/MethodGatherer.java b/src/org/jruby/javasupport/binding/MethodGatherer.java
+index 8419c58..e9fb01f 100644
+--- a/src/org/jruby/javasupport/binding/MethodGatherer.java
++++ b/src/org/jruby/javasupport/binding/MethodGatherer.java
+@@ -170,13 +170,13 @@ public class MethodGatherer {
+     }
+ 
+     public static void eachAccessibleMethod(final Class<?> javaClass, Predicate<Method[]> classProcessor, Predicate<Method[]> interfaceProcessor) {
+-        boolean isPublic = Ruby.JRUBY_MODULE.canRead(javaClass.getModule()) && Modifier.isPublic(javaClass.getModifiers());
++        boolean isPublic = Modifier.isPublic(javaClass.getModifiers()); // TEAVM: no java.lang.Module
+ 
+         // we scan all superclasses, but avoid adding superclass methods with
+         // same name+signature as subclass methods (see JRUBY-3130)
+         for ( Class<?> klass = javaClass; klass != null; klass = klass.getSuperclass() ) {
+             // only add if target class is public or source class is public, and package is exported
+-            if ((isPublic || (Ruby.JRUBY_MODULE.canRead(klass.getModule()) && Modifier.isPublic(klass.getModifiers()))) && Modules.isExported(klass, Java.class)) {
++            if (isPublic || Modifier.isPublic(klass.getModifiers())) { // TEAVM: no java.lang.Module
+                 // for each class, scan declared methods for new signatures
+                 try {
+                     // add methods, including static if this is the actual class,
 diff --git a/src/org/jruby/parser/Parser.java b/src/org/jruby/parser/Parser.java
 index cde8ce8..636b287 100644
 --- a/src/org/jruby/parser/Parser.java
@@ -4192,10 +4414,10 @@ index dd0e1a0..b455eef 100644
      /**
 diff --git a/src/org/jruby/runtime/load/BuiltinExtensions.java b/src/org/jruby/runtime/load/BuiltinExtensions.java
 new file mode 100644
-index 0000000..e670bbf
+index 0000000..493bd9d
 --- /dev/null
 +++ b/src/org/jruby/runtime/load/BuiltinExtensions.java
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,37 @@
 +package org.jruby.runtime.load;
 +
 +/**
@@ -4224,6 +4446,8 @@ index 0000000..e670bbf
 +            case "org.jruby.ext.bigdecimal.BigDecimalLibrary": return new org.jruby.ext.bigdecimal.BigDecimalLibrary();
 +            case "org.jruby.ext.monitor.MonitorLibrary": return (runtime, wrap) -> org.jruby.ext.monitor.MonitorLibrary.load(runtime);
 +            case "org.jruby.ext.io.nonblock.IONonBlock": return (runtime, wrap) -> org.jruby.ext.io.nonblock.IONonBlock.load(runtime);
++            // Java integration, loaded by require 'java' (lib/ruby/stdlib/java.rb in stdlib.zip)
++            case "org.jruby.javasupport.Java": return new org.jruby.javasupport.Java();
 +            // default gems with Java extensions, compiled from their sources (see gems-src/)
 +            case "org.jruby.ext.stringio.StringIOLibrary": return new org.jruby.ext.stringio.StringIOLibrary();
 +            case "org.jruby.ext.strscan.StringScannerLibrary": return new org.jruby.ext.strscan.StringScannerLibrary();
