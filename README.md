@@ -50,11 +50,63 @@ Ruby's `Thread.main`. Requests run in order. Running on a thread is what lets Fi
 `Thread`, `Queue`, `Mutex`, `ConditionVariable` and `sleep` block. `boot()` and `rubyEval(code)` are
 synchronous variants that run on the caller's JS turn, for code that never blocks.
 
-## Test output (headless Chromium 148, `test/run-tests.sh`, production `jruby.js`)
+## Test output (headless Chromium 148, `test/run-tests.sh`, production `jruby.js`, from a `--fresh` build)
 
 ```
-@@TEST_OUTPUT@@
+browser-run status=ok rc=0 elapsed=4522
+boot (fetch+parse+mount+boot): 2749 ms
+PASS  puts 1+1                                 37 ms
+PASS  map                                      7 ms
+PASS  fib(20)                                  256 ms
+PASS  class + method                           6 ms
+PASS  hash                                     4 ms
+PASS  raise/rescue                             6 ms
+PASS  RUBY_VERSION                             6 ms
+PASS  utf-8 upcase                             18 ms
+PASS  require set                              13 ms
+PASS  require ostruct                          88 ms
+PASS  require erb                              214 ms
+PASS  uncaught error is reported               7 ms
+PASS  string formatting                        20 ms
+PASS  bignum                                   8 ms
+PASS  regexp                                   7 ms
+PASS  struct + sort_by                         10 ms
+PASS  Comparable/Enumerable                    10 ms
+PASS  Time/strftime                            22 ms
+PASS  require json-less stdlib (shellwords)    30 ms
+PASS  StringIO                                 17 ms
+PASS  File in VFS                              18 ms
+PASS  Enumerator#next (fiber)                  138 ms
+PASS  Fiber                                    129 ms
+PASS  Thread#value                             18 ms
+PASS  Data + pattern matching                  16 ms
+PASS  Marshal round trip                       12 ms
+PASS  floats                                   9 ms
+PASS  require date                             172 ms
+PASS  require strscan                          8 ms
+PASS  require forwardable/delegate             40 ms
+PASS  time zones (joda tz data)                21 ms
+PASS  Queue#pop waits for producer             33 ms
+PASS  Mutex held across sleep                  41 ms
+PASS  ConditionVariable                        19 ms
+PASS  Thread#wakeup                            30 ms
+PASS  Thread.main is the eval thread           8 ms
+PASS  sleep with timeout                       63 ms
+37/37 passed
 ```
+
+wasm-gc (`SKIP_BLOCKING=1 test/run-tests.sh dist/wasm`, which skips the 8 blocking cases):
+
+```
+boot (fetch+parse+mount+boot): 1605 ms
+29/29 passed
+```
+
+**Timing** on this box (headless Chromium 148, shared CPU):
+* The page is ready in 2.7 to 3.2 s. That covers fetching and parsing the 18 MB `jruby.js`, mounting the
+  1346-file `stdlib.zip` (about 0.4 s) and `Ruby.newInstance` (1.0 to 1.5 s).
+* After that, `puts 1+1` takes 35 ms, `fib(20)` about 230 ms, and the first `require 'erb'` about 270 ms.
+* A full `./build.sh --fresh --wasm` takes 2 min 11 s (javac about 30 s, TeaVM JS about 50 s, wasm-gc about 45 s).
 
 ## How it works (short)
 

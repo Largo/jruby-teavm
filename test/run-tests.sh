@@ -1,13 +1,18 @@
 #!/bin/bash
-# run-tests.sh [dist-dir]: open dist/index.html in headless Chromium (127.0.0.1 only), wait for JRuby to boot,
-# evaluate every case of test/cases.json through window.jrubyEval and check stdout / errors.
-# SKIP_BLOCKING=1 skips the cases marked "blocking" (Fiber/Thread; they crash TeaVM's wasm-gc coroutines).
+# run-tests.sh [dist-dir]: serve dist-dir's jruby.js (or jruby.wasm) on 127.0.0.1 only, open test/test.html in
+# headless Chromium, which boots JRuby and evaluates every case of test/cases.json, then check stdout / errors.
+#   test/run-tests.sh                              JS build in dist/
+#   SKIP_BLOCKING=1 test/run-tests.sh dist/wasm    wasm-gc build; skips the "blocking" cases (Fiber/Thread/Queue/
+#                                                  sleep), which crash TeaVM 0.16.0's wasm-gc coroutines
 here=$(cd "$(dirname "$0")/.." && pwd)
 dist=${1:-$here/dist}
-cases=$(python3 -c 'import json,sys,os;c=json.load(open(sys.argv[1]));print(json.dumps([x for x in c if not (os.environ.get("SKIP_BLOCKING") and x.get("blocking"))]))' "$here/test/cases.json")
-js="(async () => { const cases = $cases; const results = []; if (window.__jrubyReady) for (const c of cases) { const t = performance.now(); const r = await Promise.race([window.jrubyEval(c.code), new Promise(ok => setTimeout(() => ok({out: '', result: null, error: 'timeout (30 s)'}), 30000))]); r.ms = Math.round(performance.now() - t); results.push(r); } return { bootMs: window.__jrubyBootMs, error: window.__jrubyError || null, results }; })()"
-/root/workspace/jruby-teavm/shared/bin/browser-run "$dist" --page index.html --done-global __jrubyReady --timeout 180000 \
-  --idle 600000 --eval "$js" --json > "$here/build/test-result.json"
+# the cases run inside the page (test/test.html) so that the harness only reads window.__results at the end
+t=$here/build/test-dist; rm -rf "$t"; mkdir -p "$t"
+if [ -f "$dist/jruby.wasm" ]; then cp "$dist"/jruby.wasm "$dist"/jruby.wasm-runtime.js "$dist"/stdlib.zip "$t"/; q="wasm=1"; else cp "$dist"/jruby.js "$dist"/stdlib.zip "$t"/; q=""; fi
+[ -n "${SKIP_BLOCKING:-}" ] && q="$q&skipBlocking=1"
+cp "$here/test/test.html" "$here/test/cases.json" "$t"/
+/root/workspace/jruby-teavm/shared/bin/browser-run "$t" --page "test.html?$q" --done-global __testsDone --timeout 600000 \
+  --idle 600000 --eval 'window.__results' --json > "$here/build/test-result.json"
 rc=$?
 python3 - "$here/test/cases.json" "$here/build/test-result.json" "$rc" <<'PY'
 import json, re, sys
@@ -17,8 +22,8 @@ res = json.load(open(sys.argv[2]))
 ev = res.get('eval') or {}
 print(f"browser-run status={res.get('status')} rc={sys.argv[3]} elapsed={res.get('elapsedMs', res.get('elapsed'))}")
 for e in res.get('events', []):
-    if e.get('type') in ('pageerror', 'console.error', 'error'):
-        print('  [%s] %s' % (e.get('type'), str(e.get('text', e))[:300]))
+    if e.get('kind') in ('pageerror', 'console.error', 'harness-error'):
+        print('  [%s] %s' % (e.get('kind'), str(e.get('text', e))[:300]))
 print(f"boot (fetch+parse+mount+boot): {ev.get('bootMs')} ms")
 if ev.get('error'): print('BOOT ERROR', ev['error'])
 results = ev.get('results') or []
