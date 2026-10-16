@@ -209,6 +209,8 @@ boot (fetch+parse+mount+boot): 1634 ms
   1347-file `stdlib.zip` (about 0.4 s) and `Ruby.newInstance` (1.0 to 1.5 s). The Java integration is not part
   of it; its first use costs about 0.2 s (`java.html` loads it right after boot).
 * After that, `puts 1+1` takes 35 ms, `fib(20)` about 230 ms, and the first `require 'erb'` about 270 ms.
+  Compiling the Java integration in costs plain Ruby code a little speed: `fib(24)` took 0.68 to 0.75 s here
+  against 0.63 to 0.71 s for a build of the `main` branch in the same session (noisy, shared machine).
 * A full `./build.sh --fresh --wasm` takes about 5 min (javac about 1 min, TeaVM JS and wasm-gc about
   140 s each: the reflection analysis that the Java integration brings in roughly tripled TeaVM's time).
 
