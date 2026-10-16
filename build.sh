@@ -60,7 +60,7 @@ scripts/compile.sh
 # 4. stdlib.zip: kernel .rb files, pure-Ruby stdlib, a few bundled gems, jcodings tables -------------------
 echo "== stdlib.zip"
 rm -rf dist; mkdir -p dist
-python3 scripts/mkstdlib.py "$SHARED/jars/jruby/jruby-stdlib-10.1.2.0.jar" ruby dist/stdlib.zip lib/runtime/jcodings-1.0.64.jar
+python3 scripts/mkstdlib.py "$SHARED/jars/jruby/jruby-stdlib-10.1.2.0.jar" ruby dist/stdlib.zip lib/runtime/jcodings-1.0.64.jar lib/runtime/joda-time-2.14.0.jar
 
 # 5. TeaVM -> JavaScript (ES module) ---------------------------------------------------------------------
 echo "== TeaVM (JS)"

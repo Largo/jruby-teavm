@@ -61,16 +61,17 @@ public class Main {
         System.setProperty("jruby.classloader.root", HOME + "/classpath");
         // jcodings character tables (read by the patched org.jcodings.util.ArrayReader)
         System.setProperty("jcodings.tables.dir", HOME + "/jcodings/tables");
-        // joda-time: no tz database resources in the browser; use the built-in UTC provider
-        try {
-            org.joda.time.DateTimeZone.setProvider(new org.joda.time.tz.UTCProvider());
-            org.joda.time.DateTimeZone.setDefault(org.joda.time.DateTimeZone.UTC);
-        } catch (Throwable t) {
-            System.err.println("joda-time setup failed: " + t);
-        }
+        // joda-time reads its compiled tz database from this folder (shipped in stdlib.zip, see scripts/mkstdlib.py);
+        // the default zone is the browser's zone
+        System.setProperty("org.joda.time.DateTimeZone.Folder", HOME + "/joda/tzdata");
+        String zone = browserTimeZone();
+        System.setProperty("user.timezone", zone == null || zone.isEmpty() ? "UTC" : zone);
         new File("/home").mkdirs();
         new File("/tmp").mkdirs();
     }
+
+    @org.teavm.jso.JSBody(script = "try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch (e) { return null; }")
+    private static native String browserTimeZone();
 
     /** Unpack a zip (as JS Int8Array) into TeaVM's in-memory file system below {@code root}. */
     @JSExport

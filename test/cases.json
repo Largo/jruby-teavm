@@ -148,5 +148,10 @@
   "name": "require forwardable/delegate",
   "code": "require 'forwardable'; class Q; extend Forwardable; def_delegators :@a, :size, :<<; def initialize = @a = []; end; q = Q.new; q << 1 << 2; p q.size",
   "out": "2\n"
+ },
+ {
+  "name": "time zones (joda tz data)",
+  "code": "t = Time.at(0).localtime('+09:00'); p t.hour; ENV['TZ'] = 'America/New_York'; p Time.at(0).hour; ENV['TZ'] = nil",
+  "out": "9\n19\n"
  }
 ]

@@ -17,6 +17,12 @@ for add in $(cd compat-ext && find . -name '*.java.add'); do
   rel=${add%.add}; mkdir -p build/compat-gen/$(dirname $rel)
   { sed '$d' $TVSRC/$rel; cat compat-ext/$add; } > build/compat-gen/$rel
 done
+# compat-ext/**/T*.java.sed: TeaVM's own source with a bug fixed by a sed script (must change the file)
+for fix in $(cd compat-ext && find . -name '*.java.sed'); do
+  rel=${fix%.sed}; mkdir -p build/compat-gen/$(dirname $rel)
+  sed -f compat-ext/$fix $TVSRC/$rel > build/compat-gen/$rel
+  ! cmp -s $TVSRC/$rel build/compat-gen/$rel || { echo "compat-ext/$fix did not change anything"; exit 1; }
+done
 TCP=$(ls /root/workspace/jruby-teavm/shared/jars/teavm/lib/*.jar | tr '\n' :)
 javac $JFLAGS -proc:none -cp "$TCP" -d build/compat $(find compat-src build/compat-gen -name '*.java')
 echo "[0b] deps-patches (patched copies of dependency classes; they precede the jars on TeaVM's -p)"

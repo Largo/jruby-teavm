@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mkstdlib.py STDLIB_JAR CORE_RUBY_DIR OUT_ZIP JCODINGS_JAR
+"""mkstdlib.py STDLIB_JAR CORE_RUBY_DIR OUT_ZIP JCODINGS_JAR JODA_JAR
 
 Builds the zip that the page mounts at /jruby in TeaVM's in-memory file system:
   classpath/**          JRuby's kernel .rb files (core/src/main/ruby), served as uri:classloader:
@@ -7,10 +7,11 @@ Builds the zip that the page mounts at /jruby in TeaVM's in-memory file system:
                         work in a browser (rubygems, bundler, native/Java-backed libraries, tools)
                         plus the lib/ dirs of a few pure-Ruby bundled gems (ostruct, ...)
   jcodings/tables/*.bin the jcodings character tables (case folding, transcoders, ...)
+  joda/tzdata/**        joda-time's compiled time zone database
 """
 import os, sys, zipfile
 
-jar, core_ruby, out, jcodings_jar = sys.argv[1:5]
+jar, core_ruby, out, jcodings_jar, joda_jar = sys.argv[1:6]
 STD = 'META-INF/jruby.home/lib/ruby/stdlib/'
 GEMS = 'META-INF/jruby.home/lib/ruby/gems/shared/gems/'
 
@@ -67,4 +68,8 @@ with zipfile.ZipFile(jar) as src, zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED
         for info in jc.infolist():
             if info.filename.startswith('tables/') and not info.is_dir():
                 dst.writestr('jcodings/' + info.filename, jc.read(info.filename)); count += 1
+    with zipfile.ZipFile(sys.argv[5]) as jt:  # joda-time compiled tz database (org.joda.time.DateTimeZone.Folder)
+        for info in jt.infolist():
+            if info.filename.startswith('org/joda/time/tz/data/') and not info.is_dir():
+                dst.writestr('joda/tzdata/' + info.filename[len('org/joda/time/tz/data/'):], jt.read(info.filename)); count += 1
 print(f'{out}: {count} files, {os.path.getsize(out)} bytes')
