@@ -61,6 +61,13 @@ public class Main {
         System.setProperty("jruby.classloader.root", HOME + "/classpath");
         // jcodings character tables (read by the patched org.jcodings.util.ArrayReader)
         System.setProperty("jcodings.tables.dir", HOME + "/jcodings/tables");
+        // joda-time: no tz database resources in the browser; use the built-in UTC provider
+        try {
+            org.joda.time.DateTimeZone.setProvider(new org.joda.time.tz.UTCProvider());
+            org.joda.time.DateTimeZone.setDefault(org.joda.time.DateTimeZone.UTC);
+        } catch (Throwable t) {
+            System.err.println("joda-time setup failed: " + t);
+        }
         new File("/home").mkdirs();
         new File("/tmp").mkdirs();
     }

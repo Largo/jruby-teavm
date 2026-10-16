@@ -267,45 +267,20 @@ public class Helpers {
     public static Errno errnoFromException(Throwable t) {
         // FIXME: Error-message scraping is gross and turns out to be fragile if the host system is localized jruby/jruby#5415
 
-        // Try specific exception types by rethrowing and catching.
-        try {
-            throw t;
-        } catch (FileNotFoundException | NoSuchFileException fnfe) {
-            return Errno.ENOENT;
-        } catch (EOFException eofe) {
-            return Errno.EPIPE;
-        } catch (AtomicMoveNotSupportedException amnse) {
-            return Errno.EXDEV;
-        } catch (ClosedChannelException cce) {
-            return Errno.EBADF;
-        } catch (PortUnreachableException pue) {
-            return Errno.ECONNREFUSED;
-        } catch (FileAlreadyExistsException faee) {
-            return Errno.EEXIST;
-        } catch (FileSystemLoopException fsle) {
-            return Errno.ELOOP;
-        } catch (NotDirectoryException nde) {
-            return Errno.ENOTDIR;
-        } catch (AccessDeniedException ade) {
-            return Errno.EACCES;
-        } catch (ConnectException ce) {
-            // The message varies by platform and JDK version ("Connection refused",
-            // "Connection refused (connect failed)", localized forms), so only fall back
-            // to ECONNREFUSED when the message is not one we already recognize.
-            Errno errno = errnoFromMessage(ce);
-            return errno == null ? Errno.ECONNREFUSED : errno;
-        } catch (IOException be) {
-            return errnoFromMessage(be);
-        } catch (NotYetConnectedException nyce) {
-            return Errno.ENOTCONN;
-        } catch (NonReadableChannelException | NonWritableChannelException nrce) {
-            // raised by NIO for invalid combinations of file options (read + truncate, for example)
-            return Errno.EINVAL;
-        } catch (IllegalArgumentException nrce) {
-            return Errno.EINVAL;
-        } catch (Throwable t2) {
-            // fall through
-        }
+        // TEAVM: instanceof chain instead of rethrow-and-catch (TeaVM's wasm-gc backend emits invalid
+        // br_on_cast for that multi-catch); java.net exception types are dropped (no sockets in the browser)
+        if (t instanceof FileNotFoundException || t instanceof NoSuchFileException) return Errno.ENOENT;
+        if (t instanceof EOFException) return Errno.EPIPE;
+        if (t instanceof AtomicMoveNotSupportedException) return Errno.EXDEV;
+        if (t instanceof ClosedChannelException) return Errno.EBADF;
+        if (t instanceof FileAlreadyExistsException) return Errno.EEXIST;
+        if (t instanceof FileSystemLoopException) return Errno.ELOOP;
+        if (t instanceof NotDirectoryException) return Errno.ENOTDIR;
+        if (t instanceof AccessDeniedException) return Errno.EACCES;
+        if (t instanceof IOException) return errnoFromMessage(t);
+        if (t instanceof NotYetConnectedException) return Errno.ENOTCONN;
+        if (t instanceof NonReadableChannelException || t instanceof NonWritableChannelException) return Errno.EINVAL;
+        if (t instanceof IllegalArgumentException) return Errno.EINVAL;
 
         return errnoFromMessage(t);
     }

@@ -100,7 +100,7 @@ public class BacktraceData implements Serializable {
             while (backIter.hasNext()) {
                 BacktraceElement rubyFrame = backIter.next();
                 String filename = rubyFrame.filename;
-                if (filename == null) continue;
+                if (filename == null || filename.isEmpty()) continue; // embedding frames without a file
                 if (TraceType.isExcludedInternal(filename)) {
                     if (excludeInternal || maskNative) continue;
                     filename = TraceType.maskInternalFiles(filename);
