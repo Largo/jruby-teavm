@@ -88,7 +88,7 @@ ones reported as `Java::JavaLang::X: message`), BigDecimal/BigInteger arithmetic
 (`[1, 2].to_java(:int)`, `Java::int[3, 4].new`), `java.lang.System.out.println` (into the page output), blocks
 and procs where a Java interface is expected (`Collections.sort(list) { }`, `forEach { }`, `computeIfAbsent { }`),
 `Iface.impl { }`, Ruby classes that `include` a Java interface, and Java code calling those Ruby objects back.
-The same 18 cases also pass on wasm-gc.
+The same 20 cases also pass on wasm-gc.
 
 How it works:
 
@@ -117,7 +117,7 @@ How it works:
 `java.util.Map$Entry`), put your own Java sources under `demo-src/` (any package; they are compiled with JRuby)
 and run `./build.sh`. The class must exist in TeaVM's class library (it has no `java.time`, so
 `java.time.LocalDate` is not available). Each class costs size: its public methods are compiled in. The
-integration itself adds 1.7 MB to `jruby.js` (0.2 MB gzip), the 48 classes of the current list another 0.55 MB
+integration itself adds 1.7 MB to `jruby.js` (0.2 MB gzip), the 48 classes of the list as first measured another 0.55 MB
 (0.1 MB gzip); `jruby.wasm` grows by 8.3 MB (1.6 MB gzip) in all.
 
 **Limits**:
@@ -125,8 +125,9 @@ integration itself adds 1.7 MB to `jruby.js` (0.2 MB gzip), the 48 classes of th
   java-classes.txt"). Objects of other classes returned by Java code still work through their listed supertypes
   and interfaces.
 * No Ruby subclasses of Java classes (`class Foo < java.util.ArrayList` needs a class generated at runtime).
-* A Ruby object can implement one Java interface: a class that includes two raises
-  `Java::JavaLang::SecurityException` (no precompiled proxy for the combination). Calling an interface default
+* A Ruby object can implement one listed Java interface. A block passed where an unlisted interface is expected
+  (`list.removeIf { }` wants `java.util.function.Predicate`), or a class that includes two interfaces, raises
+  TypeError ("cannot implement ... in Ruby"): there is no precompiled proxy for it. Calling an interface default
   method (`comparator.reversed`) on a Ruby implementation raises TypeError. As in JRuby, `Iface.impl { }` also
   routes default methods to the block (`Iface.impl(:compare) { }` limits it to the named ones).
 * TeaVM natives: on JS, methods with a generated body work (`Math.sqrt`), inlined intrinsics do not
@@ -194,14 +195,16 @@ PASS  java: AtomicLong                         10 ms
 PASS  java: Java arrays                        17 ms
 PASS  java: System.out goes to the output      12 ms
 PASS  java: no Ruby subclasses of Java classes 9 ms
-55/55 passed
+PASS  java: Map#forEach, merge, compute        16 ms
+PASS  java: unlisted interface: clear error    10 ms
+57/57 passed
 ```
 
 wasm-gc (`SKIP_BLOCKING=1 test/run-tests.sh dist/wasm`, which skips the 8 blocking cases):
 
 ```
-boot (fetch+parse+mount+boot): 1634 ms
-47/47 passed
+boot (fetch+parse+mount+boot): 1744 ms
+49/49 passed
 ```
 
 **Timing** on this box (headless Chromium 148, shared CPU):
@@ -246,7 +249,7 @@ boot (fetch+parse+mount+boot): 1634 ms
 * Ruby threads are TeaVM green threads. They are cooperative: a thread switches only when it blocks or sleeps.
 * Ruby backtraces show `file:line:in 'name'` but lack the `block in` and `<class:...>` labels.
 * Production builds must use TeaVM's default optimization level. `-O 2` miscompiles a few paths.
-* wasm-gc runs all non-blocking code: 47 of 47 test cases (including the 18 Java cases) pass through the
+* wasm-gc runs all non-blocking code: 49 of 49 test cases (including the 20 Java cases) pass through the
   synchronous API. Any thread suspension, such as Fiber, Queue or sleep, crashes inside TeaVM 0.16.0's wasm
   coroutine runtime (`Fiber.reversePush` stack overflow). The REPL pages use the JS build.
 * The first `require` of a big library parses Ruby source in the interpreter. `require 'erb'` takes about 0.2 s.

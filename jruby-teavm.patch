@@ -3594,7 +3594,7 @@ index dd60046..6763038 100644
  
      /**
 diff --git a/src/org/jruby/javasupport/Java.java b/src/org/jruby/javasupport/Java.java
-index b1adafa..5a0709b 100644
+index b1adafa..0f6db95 100644
 --- a/src/org/jruby/javasupport/Java.java
 +++ b/src/org/jruby/javasupport/Java.java
 @@ -83,8 +83,6 @@ import org.jruby.java.addons.ClassJavaAddons;
@@ -3634,7 +3634,24 @@ index b1adafa..5a0709b 100644
  
                      // for those not hip to conventions and best practices, we'll try as a package
                      result = getJavaPackageModule(context, fullName); // NOTE result = getPackageModule(runtime, name);
-@@ -1381,7 +1380,7 @@ public class Java implements Library {
+@@ -1359,7 +1358,15 @@ public class Java implements Library {
+         final JRubyClassLoader jrubyClassLoader = context.runtime.getJRubyClassLoader();
+ 
+         if ( RubyInstanceConfig.INTERFACES_USE_PROXY ) {
+-            return newProxyInterfaceImpl(wrapper, interfaces, jrubyClassLoader);
++            try {
++                return newProxyInterfaceImpl(wrapper, interfaces, jrubyClassLoader);
++            }
++            catch (SecurityException e) { // TEAVM: TProxy has a class only for each interface listed in java-classes.txt
++                StringBuilder names = new StringBuilder();
++                for (int i = 0; i < length; i++) names.append(i == 0 ? "" : " + ").append(interfaces[i].getName());
++                throw typeError(context, "cannot implement " + names + " in Ruby: this build has a java.lang.reflect.Proxy " +
++                        "class only for each single interface listed in java-classes.txt");
++            }
+         }
+ 
+         final ClassDefiningClassLoader classLoader;
+@@ -1381,7 +1388,7 @@ public class Java implements Library {
              proxyImplClass = Class.forName(implClassName, true, jrubyClassLoader);
          }
          catch (ClassNotFoundException ex) {
@@ -3643,7 +3660,7 @@ index b1adafa..5a0709b 100644
          }
  
          try {
-@@ -1395,7 +1394,8 @@ public class Java implements Library {
+@@ -1395,7 +1402,8 @@ public class Java implements Library {
  
      // NOTE: only used when java.lang.reflect.Proxy is to be used for interface impls (by default its not)
      private static Object newProxyInterfaceImpl(final IRubyObject wrapper, final Class[] interfaces, final ClassLoader loader) {
@@ -3653,7 +3670,7 @@ index b1adafa..5a0709b 100644
      }
  
      /**
-@@ -1411,11 +1411,7 @@ public class Java implements Library {
+@@ -1411,11 +1419,7 @@ public class Java implements Library {
       */
      public static <T> Constructor<? extends BlockInterfaceTemplate> getBlockToInterfaceConstructor(final Ruby runtime,
                                                                                                     final Class<T> targetType) {
@@ -3666,7 +3683,7 @@ index b1adafa..5a0709b 100644
      }
  
      /**
-@@ -1572,7 +1568,7 @@ public class Java implements Library {
+@@ -1572,7 +1576,7 @@ public class Java implements Library {
          	//TODO: test java reified?
              Class<?> superClass = clazz.getSuperClass().getRealClass().reifiedClass();
              if ( superClass == null ) superClass = RubyObject.class;
@@ -3675,7 +3692,7 @@ index b1adafa..5a0709b 100644
  
              // add a default initialize if one does not already exist and this is a Java-hierarchy class
              if ( NEW_STYLE_EXTENSION &&
-@@ -1722,7 +1718,7 @@ public class Java implements Library {
+@@ -1722,7 +1726,7 @@ public class Java implements Library {
       * using.
       */
      public static <T extends AccessibleObject & Member> boolean trySetAccessible(T member) {
@@ -3684,7 +3701,7 @@ index b1adafa..5a0709b 100644
      }
  
      /**
-@@ -1735,6 +1731,6 @@ public class Java implements Library {
+@@ -1735,6 +1739,6 @@ public class Java implements Library {
       * using.
       */
      public static <T extends AccessibleObject & Member> boolean isAccessible(T member) {

@@ -1358,7 +1358,15 @@ public class Java implements Library {
         final JRubyClassLoader jrubyClassLoader = context.runtime.getJRubyClassLoader();
 
         if ( RubyInstanceConfig.INTERFACES_USE_PROXY ) {
-            return newProxyInterfaceImpl(wrapper, interfaces, jrubyClassLoader);
+            try {
+                return newProxyInterfaceImpl(wrapper, interfaces, jrubyClassLoader);
+            }
+            catch (SecurityException e) { // TEAVM: TProxy has a class only for each interface listed in java-classes.txt
+                StringBuilder names = new StringBuilder();
+                for (int i = 0; i < length; i++) names.append(i == 0 ? "" : " + ").append(interfaces[i].getName());
+                throw typeError(context, "cannot implement " + names + " in Ruby: this build has a java.lang.reflect.Proxy " +
+                        "class only for each single interface listed in java-classes.txt");
+            }
         }
 
         final ClassDefiningClassLoader classLoader;

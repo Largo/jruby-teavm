@@ -281,5 +281,15 @@
   "name": "java: no Ruby subclasses of Java classes",
   "code": "class MyList < java.util.ArrayList; end\nMyList.new",
   "error_re": "^TypeError: requested class MyList was not reifiable"
+ },
+ {
+  "name": "java: Map#forEach, merge, compute",
+  "code": "h = java.util.TreeMap.new\nh.put('a', 1); h.put('b', 2)\nh.forEach { |k, v| print k, v }\nputs\nh.merge('a', 10) { |old, new| old + new }\nh.compute('c') { |k, v| (v || 0) + 7 }\np h.to_h",
+  "out": "a1b2\n{\"a\" => 11, \"b\" => 2, \"c\" => 7}\n"
+ },
+ {
+  "name": "java: unlisted interface: clear error",
+  "code": "java.util.ArrayList.new([1, 2]).removeIf { |x| x > 1 }",
+  "error_re": "^TypeError: cannot implement java.util.function.Predicate in Ruby"
  }
 ]

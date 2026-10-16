@@ -61,6 +61,8 @@ java.util.Iterator
 java.util.function.Function
 java.util.function.Supplier
 java.util.function.Consumer
+java.util.function.BiConsumer
+java.util.function.BiFunction
 java.util.concurrent.atomic.AtomicLong
 
 # java.math

@@ -239,7 +239,7 @@ InvocationTargetException, `Method.isDefault`, `Array.newInstance(Class, int...)
 * Ruby threads are TeaVM green threads (cooperative). A busy loop in one thread starves the others until it
   blocks or sleeps.
 * Code that blocks must run through `rubyEvalAsync` (the REPL and tests do it). `rubyEval` is synchronous.
-* wasm-gc boots and passes all 47 non-blocking test cases (29 + 18 Java) through the synchronous API. Any suspension of a
+* wasm-gc boots and passes all 49 non-blocking test cases (29 + 20 Java) through the synchronous API. Any suspension of a
   JRuby thread (Fiber, `Enumerator#next`, Queue, sleep, and the async eval worker itself) crashes TeaVM
   0.16.0's wasm coroutine runtime with `Maximum call stack size exceeded` in
   `org.teavm.runtime.Fiber.reversePush`.
