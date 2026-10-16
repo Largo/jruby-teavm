@@ -5,8 +5,10 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd); cd "$here"
 base=$(git rev-list --max-parents=0 HEAD)
 # Constants.java is generated from Maven's template by build.sh, so it is not part of the patch
-git diff --binary "$base" -- src ruby ':!src/org/jruby/runtime/Constants.java' > jruby-teavm.patch
-echo "jruby-teavm.patch: $(grep -c '^diff --git' jruby-teavm.patch) files, $(wc -c < jruby-teavm.patch) bytes"
+# The pruned (deleted) files are listed in jruby-teavm.prune.txt instead of being spelled out in the patch.
+git diff --binary --diff-filter=AM "$base" -- src ruby ':!src/org/jruby/runtime/Constants.java' > jruby-teavm.patch
+git diff --name-only --diff-filter=D "$base" -- src ruby > jruby-teavm.prune.txt
+echo "jruby-teavm.patch: $(grep -c '^diff --git' jruby-teavm.patch) files, $(wc -c < jruby-teavm.patch) bytes; pruned: $(wc -l < jruby-teavm.prune.txt) files"
 # pristine dependency sources (Maven Central source jars / GitHub tags), cached in deps-src/
 fetch() { [ -f "deps-src/$2" ] || curl -sSfL -o "deps-src/$2" "$1"; }
 mkdir -p deps-src/gems

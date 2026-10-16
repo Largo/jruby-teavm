@@ -2,8 +2,8 @@
 # build.sh - build JRuby 10.1.2.0 for the browser with TeaVM 0.16.0 (JavaScript; optional WebAssembly GC).
 #
 #   ./build.sh            incremental: uses the patched sources in src/ and ruby/
-#   ./build.sh --fresh    from scratch: re-copies JRuby's pristine core sources (tag 10.1.2.0) and applies
-#                         jruby-teavm.patch, then builds
+#   ./build.sh --fresh    from scratch: re-copies JRuby's pristine core sources (tag 10.1.2.0), deletes the files
+#                         in jruby-teavm.prune.txt, applies jruby-teavm.patch, then builds
 #   ./build.sh --debug    keep TeaVM debug info + source maps, no minification (much bigger jruby.js)
 #   ./build.sh --wasm     additionally build the WebAssembly GC variant into dist/wasm/
 #
@@ -32,7 +32,9 @@ if [ $FRESH = 1 ]; then
   cp -r "$JRUBY_SRC/core/src/main/java" src
   cp -r "$JRUBY_SRC/core/src/main/ruby" ruby
   gen_constants
-  git apply --unsafe-paths --directory= -p1 jruby-teavm.patch 2>/dev/null || patch -p1 -s < jruby-teavm.patch
+  xargs rm -f < jruby-teavm.prune.txt          # pruned areas (JIT, JMX, embed, FFI, sockets, ...)
+  find src -type d -empty -delete
+  git apply -p1 jruby-teavm.patch              # TEAVM: edits + new files
 fi
 [ -f src/org/jruby/runtime/Constants.java ] || gen_constants
 
@@ -79,7 +81,10 @@ if [ $WASM = 1 ]; then
   scripts/teavm.sh wasm-gc
   mkdir -p dist/wasm
   cp build/out-wasm-gc/jruby.wasm dist/wasm/
-  cp "$SHARED/jars/teavm/wasm-gc-runtime/teavm-wasm-gc-runtime.min.js" dist/wasm/jruby.wasm-runtime.js
+  # TeaVM's wasm-gc loader calls new WeakRef(null) for `new WeakReference(null)`, which throws; return an empty ref instead
+  sed 's/createWeakRef(e,t,n){if(n!==null)/createWeakRef(e,t,n){if(e===null){return{deref(){return void 0}}}if(n!==null)/' \
+    "$SHARED/jars/teavm/wasm-gc-runtime/teavm-wasm-gc-runtime.min.js" > dist/wasm/jruby.wasm-runtime.js
+  grep -q 'if(e===null){return{deref' dist/wasm/jruby.wasm-runtime.js || { echo "wasm runtime patch did not apply"; exit 1; }
   cp web/wasm.html dist/wasm/index.html
   cp dist/stdlib.zip dist/wasm/
 fi
