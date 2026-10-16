@@ -457,34 +457,14 @@ public class JavaProxy extends RubyObject {
 
     @JRubyMethod
     public IRubyObject marshal_dump(ThreadContext context) {
-        if (!Serializable.class.isAssignableFrom(object.getClass())) {
-            throw typeError(context, "Java type is not serializable, cannot be marshaled " + getJavaClass());
-        }
-        try {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            new ObjectOutputStream(bytes).writeObject(object);
-            return newString(context, new ByteList(bytes.toByteArray(), false));
-        } catch (IOException ex) {
-            throw typeError(context, "Java type is not serializable: " + ex.getMessage());
-        }
+        // TEAVM: no Java serialization (java.io.ObjectOutputStream) in TeaVM's class library
+        throw typeError(context, "Java type is not serializable, cannot be marshaled " + getJavaClass());
     }
 
     @JRubyMethod
     public IRubyObject marshal_load(final ThreadContext context, final IRubyObject str) {
-        try {
-            ByteList byteList = str.convertToString().getByteList();
-            ByteArrayInputStream bytes = new ByteArrayInputStream(byteList.getUnsafeBytes(), byteList.getBegin(), byteList.getRealSize());
-
-            this.object = new JRubyObjectInputStream(context.runtime, bytes).readObject();
-
-            return this;
-        }
-        catch (IOException ex) {
-            throw context.runtime.newIOErrorFromException(ex);
-        }
-        catch (ClassNotFoundException ex) {
-            throw typeError(context, "Class not found unmarshaling Java type: " + ex.getLocalizedMessage());
-        }
+        // TEAVM: no Java serialization (java.io.ObjectInputStream) in TeaVM's class library
+        throw typeError(context, "Java type cannot be unmarshaled (no Java serialization) " + getJavaClass());
     }
 
     /**

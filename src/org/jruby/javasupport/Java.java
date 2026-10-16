@@ -132,7 +132,7 @@ public class Java implements Library {
         org.jruby.javasupport.ext.JavaNio.define(context);
         org.jruby.javasupport.ext.JavaNet.define(context);
         org.jruby.javasupport.ext.JavaMath.define(context);
-        org.jruby.javasupport.ext.JavaTime.define(context);
+        // TEAVM: no java.time in TeaVM's class library (JavaTime extensions skipped)
 
         // initialize java.lang.Object proxy early
         RubyClass objectClass = (RubyClass) getProxyClass(context, java.lang.Object.class);
@@ -145,7 +145,7 @@ public class Java implements Library {
                 superClass(objectClass).
                 include(context, Enumerable);
 
-        RubyClassPathVariable.createClassPathVariable(context, Enumerable, Object);
+        // TEAVM: no $CLASSPATH (no class loading at runtime)
 
         // (legacy) JavaClass compatibility:
         Java.defineConstant(context, "JavaClass", getProxyClass(context, java.lang.Class.class)).
@@ -290,8 +290,14 @@ public class Java implements Library {
      * @see JavaUtil#convertJavaToUsableRubyObject
      */
     public static IRubyObject getInstance(Ruby runtime, Object rawJavaObject, boolean forceCache) {
-        // TEAVM: no Java integration in the browser; raw Java objects are not proxied (they become nil)
+        if (rawJavaObject != null) {
+            RubyClass proxyClass = (RubyClass) getProxyClass(runtime.getCurrentContext(), rawJavaObject.getClass());
 
+            if (OBJECT_PROXY_CACHE || forceCache || proxyClass.getCacheProxy()) {
+                return runtime.getJavaSupport().getObjectProxyCache().getOrCreate(rawJavaObject, proxyClass);
+            }
+            return allocateProxy(rawJavaObject, proxyClass);
+        }
         return runtime.getNil();
     }
 
@@ -435,7 +441,10 @@ public class Java implements Library {
 
     @SuppressWarnings("deprecation")
     public static RubyModule getProxyClass(ThreadContext context, final Class<?> clazz) {
-        throw org.jruby.util.Unsupported.feature("Java integration (proxy class for " + clazz.getName() + ")"); // TEAVM
+        var javaSupport = context.runtime.getJavaSupport();
+        RubyModule proxy = javaSupport.getUnfinishedProxy(clazz);
+
+        return proxy != null ? proxy : javaSupport.getProxyClassFromCache(clazz);
     }
 
     // expected to handle Java proxy (Ruby) sub-classes as well
@@ -1384,7 +1393,8 @@ public class Java implements Library {
 
     // NOTE: only used when java.lang.reflect.Proxy is to be used for interface impls (by default its not)
     private static Object newProxyInterfaceImpl(final IRubyObject wrapper, final Class[] interfaces, final ClassLoader loader) {
-        return Proxy.newProxyInstance(loader, interfaces, new InterfaceProxyHandler(wrapper, interfaces));
+        // TEAVM: no JRubyClassLoader; java.lang.reflect.Proxy classes are generated at build time (java-classes.txt)
+        return Proxy.newProxyInstance(loader != null ? loader : Java.class.getClassLoader(), interfaces, new InterfaceProxyHandler(wrapper, interfaces));
     }
 
     /**
@@ -1720,6 +1730,6 @@ public class Java implements Library {
      * using.
      */
     public static <T extends AccessibleObject & Member> boolean isAccessible(T member) {
-        return Modules.isAccessible(member, Java.class);
+        return true; // TEAVM: no module system; TeaVM's reflection does no access checks
     }
 }

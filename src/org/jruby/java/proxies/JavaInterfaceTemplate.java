@@ -147,7 +147,8 @@ public class JavaInterfaceTemplate {
 
                 // The replacement "new" allocates and inits the Ruby object as before, but
                 // also instantiates our proxified Java object by calling __jcreate!
-                final ObjectAllocator proxyAllocator = clazz.getAllocator();
+                // TEAVM: Iface.impl's anonymous class has no allocator yet (RubyClass.newClass sets none); use the superclass's
+                final ObjectAllocator proxyAllocator = clazz.getAllocator() != null ? clazz.getAllocator() : clazz.getSuperClass().getRealClass().getAllocator();
                 clazz.allocator((runtime, klazz) -> {
                     IRubyObject newObj = proxyAllocator.allocate(runtime, klazz);
                     Helpers.invoke(runtime.getCurrentContext(), newObj, "__jcreate!");

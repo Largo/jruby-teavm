@@ -343,6 +343,11 @@ public abstract class JavaSupport {
     public Class<?> loadJavaClass(String className, boolean initialize) throws ClassNotFoundException {
         Class<?> primitiveClass;
         if ((primitiveClass = JavaUtil.getPrimitiveClass(className)) == null) {
+            if (JavaClassRegistry.isInstalled()) { // TEAVM: closed world, only the build-time class list
+                Class<?> klass = JavaClassRegistry.lookup(className);
+                if (klass == null) throw new ClassNotFoundException(className + " (not in this build's java-classes.txt)");
+                return klass;
+            }
             if (!Ruby.isSecurityRestricted()) {
                 for (Loader loader : runtime.getInstanceConfig().getExtraLoaders()) {
                     try {

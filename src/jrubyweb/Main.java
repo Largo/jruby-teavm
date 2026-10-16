@@ -46,10 +46,14 @@ public class Main {
         System.setProperty("jruby.jit.threshold", "-1");
         System.setProperty("jruby.parser.prism", "false");
         System.setProperty("jruby.reify.variables", "false");
+        // Java interfaces implemented in Ruby (blocks, Iface.impl, include Iface) use java.lang.reflect.Proxy, whose
+        // classes TeaVM generates at build time; JRuby's default generates bytecode at runtime
+        System.setProperty("jruby.interfaces.useProxy", "true");
         System.setProperty("os.name", "Linux");
         System.setProperty("os.arch", "x86_64");
         System.setProperty("os.version", "browser");
         System.setProperty("java.vm.name", "TeaVM");
+        System.setProperty("java.vendor", "TeaVM");
         System.setProperty("java.version", "21");
         System.setProperty("java.specification.version", "21");
         System.setProperty("file.encoding", "UTF-8");
@@ -71,6 +75,9 @@ public class Main {
         new File("/home").mkdirs();
         new File("/tmp").mkdirs();
     }
+
+    @org.teavm.jso.JSBody(params = "e", script = "if (e) console.error('JSSTACK ' + e.stack);")
+    private static native void logJSStack(JSObject e);
 
     @org.teavm.jso.JSBody(script = "try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch (e) { return null; }")
     private static native String browserTimeZone();
@@ -142,6 +149,7 @@ public class Main {
             IRubyObject value = runtime.evalScriptlet(code);
             result = value.inspect().toString();
         } catch (RaiseException e) {
+            for (Throwable c = e.getCause(); c != null && c != c.getCause(); c = c.getCause()) logJSStack(org.teavm.jso.JSExceptions.getJSException(c)); // DEBUG
             error = e.getException().getMetaClass().getName() + ": " + e.getException().message(runtime.getCurrentContext());
             try {
                 IRubyObject bt = e.getException().backtrace();
@@ -150,6 +158,7 @@ public class Main {
             }
         } catch (Throwable t) {
             error = "Java " + t;
+            logJSStack(org.teavm.jso.JSExceptions.getJSException(t)); // DEBUG
         }
         runtime.getGlobalVariables().get("$stdout").callMethod(runtime.getCurrentContext(), "flush");
         String out = new String(captured.toByteArray(), StandardCharsets.UTF_8);
@@ -194,6 +203,7 @@ public class Main {
                 try {
                     result = request.code == null ? "{\"description\":" + json(boot()) + "}" : rubyEval(request.code);
                 } catch (Throwable t) {
+                    logJSStack(org.teavm.jso.JSExceptions.getJSException(t)); // DEBUG
                     result = "{\"out\":\"\",\"result\":null,\"error\":" + json("Java " + t) + "}";
                 }
                 request.callback.accept(result);

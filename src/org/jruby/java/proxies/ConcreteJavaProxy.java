@@ -143,26 +143,9 @@ public class ConcreteJavaProxy extends JavaProxy {
             final RubyClass parent = (RubyClass) self;
             if (parent.getJavaProxy()) return newMethod;
 
-            // overridden class: reify and re-lookup new as reification changes it
-            if (parent.reifiedClass() == null) {
-                parent.reifyWithAncestors();
-                if (parent.reifiedClass() == null) {
-                    throw typeError(context, "requested class " + parent.getName(context) + " was not reifiable");
-                }
-            }
-
-            final RubyClass singleton = parent.singletonClass(context);
-            final DynamicMethod method = singleton.searchMethod("new");
-            if (method instanceof NewMethodReified) return method;
-
-            final NewMethodReified reified = new NewMethodReified(parent, parent.getReifiedJavaClass());
-            // only install if the current singleton `new` is our own NewMethod;
-            // a user-defined `def self.new` must stay in place (its super will find NewMethodReified
-            // through the normal reification path via StaticJCreateMethod/setProxyClassReified)
-            if (method instanceof NewMethod) {
-                singleton.addMethod(context, "new", reified);
-            }
-            return reified;
+            // TEAVM: a Ruby subclass of a Java class needs a generated (reified) Java class: no bytecode generation
+            throw typeError(context, "requested class " + parent.getName(context) + " was not reifiable" +
+                    " (Ruby subclasses of Java classes need runtime class generation, not available in this build)");
         }
 
         @Override
