@@ -5,13 +5,14 @@
 #   SKIP_BLOCKING=1 test/run-tests.sh dist/wasm    wasm-gc build; skips the "blocking" cases (Fiber/Thread/Queue/
 #                                                  sleep), which crash TeaVM 0.16.0's wasm-gc coroutines
 here=$(cd "$(dirname "$0")/.." && pwd)
+SHARED=${SHARED:-$here/shared}
 dist=${1:-$here/dist}
 # the cases run inside the page (test/test.html) so that the harness only reads window.__results at the end
 t=$here/build/test-dist; rm -rf "$t"; mkdir -p "$t"
 if [ -f "$dist/jruby.wasm" ]; then cp "$dist"/jruby.wasm "$dist"/jruby.wasm-runtime.js "$dist"/stdlib.zip "$t"/; q="wasm=1"; else cp "$dist"/jruby.js "$dist"/stdlib.zip "$t"/; q=""; fi
 [ -n "${SKIP_BLOCKING:-}" ] && q="$q&skipBlocking=1"
 cp "$here/test/test.html" "$here/test/cases.json" "$t"/
-/root/workspace/jruby-teavm/shared/bin/browser-run "$t" --page "test.html?$q" --done-global __testsDone --timeout 600000 \
+"$SHARED"/bin/browser-run "$t" --page "test.html?$q" --done-global __testsDone --timeout 600000 \
   --idle 600000 --eval 'window.__results' --json > "$here/build/test-result.json"
 rc=$?
 python3 - "$here/test/cases.json" "$here/build/test-result.json" "$rc" <<'PY'

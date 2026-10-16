@@ -9,11 +9,12 @@
 #
 # Output: dist/  (index.html REPL, java.html Java-interop demo, smoke.html, jruby.js, stdlib.zip [, wasm/])
 # Test:   test/run-tests.sh
-# Needs:  JDK 21, python3, and the shared inputs in /root/workspace/jruby-teavm/shared (JRuby/TeaVM jars,
-#         JRuby source checkout, TeaVM CLI wrapper, headless-Chromium harness).
+# Needs:  JDK 21, python3, and the inputs in ./shared (JRuby/TeaVM jars, JRuby source checkout, TeaVM CLI
+#         wrapper, headless-Chromium harness). Create them once with setup/fetch.sh, or point SHARED= elsewhere.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); cd "$here"
-SHARED=${SHARED:-/root/workspace/jruby-teavm/shared}
+SHARED=${SHARED:-$here/shared}; export SHARED
+[ -d "$SHARED/jars" ] || { echo "missing $SHARED: run setup/fetch.sh first (or set SHARED=)"; exit 3; }
 JRUBY_SRC=$SHARED/src/jruby-10.1.2.0
 FRESH=0; DEBUG=0; WASM=0
 for a in "$@"; do case $a in --fresh) FRESH=1;; --debug) DEBUG=1;; --wasm) WASM=1;; *) echo "unknown option $a"; exit 3;; esac; done

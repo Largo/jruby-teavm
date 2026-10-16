@@ -15,7 +15,7 @@ processor. No Maven and no bytecode rewriting are involved. The gaps in TeaVM's 
 ## Reproduce
 
 ```bash
-cd /root/workspace/jruby-teavm/attempt-srcfork-stdlib
+setup/fetch.sh --test       # once: downloads the inputs into ./shared (jars, JRuby + TeaVM sources, Playwright)
 ./build.sh --fresh          # pristine JRuby 10.1.2.0 sources + patch -> dist/   (about 3.5 min)
 ./build.sh --fresh --wasm   # also the WebAssembly GC variant in dist/wasm/
 test/run-tests.sh           # headless Chromium on 127.0.0.1, checks the cases in test/cases.json
@@ -23,8 +23,9 @@ python3 -m http.server -b 127.0.0.1 -d dist 8080   # then open http://127.0.0.1:
                                                    # or http://127.0.0.1:8080/java.html (Ruby calling Java)
 ```
 
-No network access is needed. Inputs come from `/root/workspace/jruby-teavm/shared`: the JRuby source tag, the jruby-base and dependency jars,
-jruby-stdlib, and the TeaVM CLI. It needs JDK 21 and python3. Heaps are capped (`javac -J-Xmx4g`,
+After `setup/fetch.sh` the build needs no network access. The inputs live in `./shared` (or wherever `SHARED=` points):
+the JRuby source tag, the jruby-base and dependency jars, jruby-stdlib, and the TeaVM CLI. Fetching needs JDK 21,
+gradle, git, curl and unzip (plus npm for `--test`); building needs JDK 21 and python3. Heaps are capped (`javac -J-Xmx4g`,
 `TEAVM_XMX=6g`).
 
 `dist/` contains:
@@ -253,3 +254,8 @@ boot (fetch+parse+mount+boot): 1744 ms
   synchronous API. Any thread suspension, such as Fiber, Queue or sleep, crashes inside TeaVM 0.16.0's wasm
   coroutine runtime (`Fiber.reversePush` stack overflow). The REPL pages use the JS build.
 * The first `require` of a big library parses Ruby source in the interpreter. `require 'erb'` takes about 0.2 s.
+
+## License
+
+`src/` and `ruby/` (once built) and `jruby-teavm.patch` are derived from JRuby, which is tri-licensed
+EPL-2.0 / GPL-2.0 / LGPL-2.1; see `COPYING.jruby`. TeaVM is Apache-2.0.

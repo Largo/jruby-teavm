@@ -4,15 +4,16 @@
 # Output: build/classes (everything TeaVM needs from JRuby itself).
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd); cd "$here"
+SHARED=${SHARED:-$here/shared}
 CP=$(ls "$here"/lib/compile/*.jar "$here"/lib/runtime/*.jar 2>/dev/null | tr '\n' :)
-STOCK_BASE=/root/workspace/jruby-teavm/shared/jars/jruby-base-deps/jruby-base-10.1.2.0.jar
+STOCK_BASE=$SHARED/jars/jruby-base-deps/jruby-base-10.1.2.0.jar
 JFLAGS="-J-Xmx4g -nowarn -encoding UTF-8 --release 21 -XDignore.symbol.file -Xmaxerrs 2000"
 rm -rf build/anno build/classes build/work && mkdir -p build/gen-s build/anno build/classes build/work/target/generated-sources/org/jruby/gen
 echo "[0/4] compat (TeaVM classlib gap fillers)"
 rm -rf build/compat build/compat-gen && mkdir -p build/compat build/compat-gen/org/teavm/classlib/java/util
 # compat-ext/**/T*.java.add: TeaVM 0.16.0's own T-class source with the missing members appended
 # (classes earlier on TeaVM's -p win, so these replace the stock ones)
-TVSRC=/root/workspace/jruby-teavm/shared/src/teavm-0.16.0/classlib/src/main/java
+TVSRC=$SHARED/src/teavm-0.16.0/classlib/src/main/java
 for add in $(cd compat-ext && find . -name '*.java.add'); do
   rel=${add%.add}; mkdir -p build/compat-gen/$(dirname $rel)
   { sed '$d' $TVSRC/$rel; cat compat-ext/$add; } > build/compat-gen/$rel
@@ -40,7 +41,7 @@ for line in open(sys.argv[2]):
 PY
   rm -f build/compat-gen/$rel.in
 done
-TCP=$(ls /root/workspace/jruby-teavm/shared/jars/teavm/lib/*.jar | tr '\n' :)
+TCP=$(ls "$SHARED"/jars/teavm/lib/*.jar | tr '\n' :)
 javac $JFLAGS -proc:none -cp "$TCP" -d build/compat $(find compat-src build/compat-gen -name '*.java')
 echo "[0a] TeaVM compiler plugins (assertion removal; Java integration: reflection policy, Proxy classes)"
 rm -rf build/teavm-plugin && mkdir -p build/teavm-plugin/META-INF/services
