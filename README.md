@@ -14,13 +14,13 @@ processor. No Maven and no bytecode rewriting are involved. The gaps in TeaVM's 
 
 ```bash
 cd /root/workspace/jruby-teavm/attempt-srcfork-stdlib
-./build.sh --fresh          # pristine JRuby 10.1.2.0 sources + patch -> dist/   (about 3-4 min)
+./build.sh --fresh          # pristine JRuby 10.1.2.0 sources + patch -> dist/   (about 2 min)
 ./build.sh --fresh --wasm   # also the WebAssembly GC variant in dist/wasm/
 test/run-tests.sh           # headless Chromium on 127.0.0.1, checks the cases in test/cases.json
 python3 -m http.server -b 127.0.0.1 -d dist 8080   # then open http://127.0.0.1:8080/ (REPL page)
 ```
 
-Inputs come from `/root/workspace/jruby-teavm/shared`: the JRuby source tag, the jruby-base and dependency jars,
+No network access is needed. Inputs come from `/root/workspace/jruby-teavm/shared`: the JRuby source tag, the jruby-base and dependency jars,
 jruby-stdlib, and the TeaVM CLI. It needs JDK 21 and python3. Heaps are capped (`javac -J-Xmx4g`,
 `TEAVM_XMX=6g`).
 
