@@ -20,11 +20,32 @@ done
 # compat-ext/**/T*.java.sed: TeaVM's own source with a bug fixed by a sed script (must change the file)
 for fix in $(cd compat-ext && find . -name '*.java.sed'); do
   rel=${fix%.sed}; mkdir -p build/compat-gen/$(dirname $rel)
-  sed -f compat-ext/$fix $TVSRC/$rel > build/compat-gen/$rel
-  ! cmp -s $TVSRC/$rel build/compat-gen/$rel || { echo "compat-ext/$fix did not change anything"; exit 1; }
+  in=$TVSRC/$rel; [ -f build/compat-gen/$rel ] && in=build/compat-gen/$rel.in && mv build/compat-gen/$rel $in  # .add first
+  sed -f compat-ext/$fix $in > build/compat-gen/$rel
+  # every s/// line must match exactly one line of the input (guards against a changed TeaVM source)
+  python3 - "$in" compat-ext/$fix <<'PY' || exit 1
+import re, sys
+src = open(sys.argv[1]).read().split('\n')
+for line in open(sys.argv[2]):
+    if not line.startswith('s/'): continue
+    pat = re.match(r's/((?:\\.|[^/\\])*)/', line).group(1)
+    rx = re.compile(pat.replace('\\(', '(').replace('\\)', ')').replace('(', '\\(').replace(')', '\\)')
+                    .replace('\\[', '[').replace('\\]', ']').replace('[', '\\[').replace(']', '\\]')
+                    .replace('\\.', '.').replace('.', '\\.').replace('\\*', '*').replace('*', '\\*')
+                    .replace('\\+', '+').replace('+', '\\+').replace('\\?', '?').replace('?', '\\?')
+                    .replace('\\{', '{').replace('{', '\\{').replace('\\}', '}').replace('}', '\\}')
+                    .replace('\\|', '|').replace('|', '\\|'))
+    n = sum(1 for l in src if rx.search(l))
+    if n != 1: print(f'{sys.argv[2]}: {n} matches for {pat}'); sys.exit(1)
+PY
+  rm -f build/compat-gen/$rel.in
 done
 TCP=$(ls /root/workspace/jruby-teavm/shared/jars/teavm/lib/*.jar | tr '\n' :)
 javac $JFLAGS -proc:none -cp "$TCP" -d build/compat $(find compat-src build/compat-gen -name '*.java')
+echo "[0a] TeaVM compiler plugin (assertion removal)"
+rm -rf build/teavm-plugin && mkdir -p build/teavm-plugin/META-INF/services
+javac $JFLAGS -proc:none -cp "$TCP" -d build/teavm-plugin $(find teavm-plugin -name '*.java')
+cp teavm-plugin/META-INF/services/* build/teavm-plugin/META-INF/services/
 echo "[0b] deps-patches (patched copies of dependency classes; they precede the jars on TeaVM's -p)"
 rm -rf build/deps-patches && mkdir -p build/deps-patches
 javac $JFLAGS -proc:none -cp "$CP" -d build/deps-patches $(find deps-patches/src -name '*.java')

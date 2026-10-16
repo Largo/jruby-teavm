@@ -10,10 +10,11 @@ are in `deps-patches/deps.patch`; JDK gap fillers for TeaVM are in `compat-src/`
 |---|---|---|
 | `jruby-teavm.patch` (86 files) | edits to JRuby core + 6 new JRuby classes + launcher | JRuby design issues (invokedynamic, runtime codegen, reflection by name, native IO) |
 | `jruby-teavm.prune.txt` (301 files) | deleted areas: JIT backend, JMX, embed/JSR223/OSGi, FFI, sockets, Java codegen, main, ant | not usable in a browser; deleting beats stubbing |
-| `compat-src/org/teavm/classlib/java/**` (34 classes) | missing JDK classes as TeaVM `T`-classes | JDK API gaps of TeaVM; upstreamable to TeaVM |
-| `compat-ext/**.java.add` (3), `**.java.sed` (1) | members appended to TeaVM's own `TRuntime`, `TThread`, `TCollections`; one bug fix in `TFileInputStream` | missing methods on classes TeaVM has. Classes earlier on TeaVM's `-p` win (it reads class files in `-p` order), so the extended copies replace the stock ones |
+| `compat-src/org/teavm/classlib/java/**` (35 classes) | missing JDK classes as TeaVM `T`-classes, plus `TCompatParker` (green-thread parking) | JDK API gaps of TeaVM; upstreamable to TeaVM |
+| `compat-ext/**.java.add` (3), `**.java.sed` (3) | members appended to TeaVM's own `TRuntime`, `TThread`, `TCollections`; bug fixes in `TFileInputStream`, `TThread`, `TArrayBlockingQueue` | missing methods on classes TeaVM has. Classes earlier on TeaVM's `-p` win (it reads class files in `-p` order), so the extended copies replace the stock ones |
 | `deps-patches/src` (4 files) | patched copies of `jnr.posix.JavaFileStat`, `jnr.posix.JavaLibCHelper`, `jnr.constants.ConstantSet`, `org.jcodings.util.ArrayReader` | dependency code JRuby can't fix from its side; they precede the jars on `-p` |
 | `gems-src/` | `stringio` 3.2.0 and `strscan` 3.1.8 Java sources (default gems) | their jars in jruby-stdlib have no `$POPULATOR`s; compiling them with JRuby's AnnotationBinder makes them bindable without reflection. `StringIO` drops its MethodHandle compatibility shims |
+| `teavm-plugin/` | `NoAssertionsPlugin` (TeaVM compiler plugin, `META-INF/services`) | TeaVM's `desiredAssertionStatus()` is `true`, so JRuby's `assert`s would run in the browser |
 | `web/` | REPL page, smoke page, wasm page | |
 
 ## Build pipeline (scripts/compile.sh)
@@ -68,6 +69,27 @@ wasm's static types) -> `TURLClassLoader` shape-only compat -> 0.
     `org.joda.time.DateTimeZone.Folder` points at it; `user.timezone` is the browser's zone (`Intl`).
 13. TeaVM bug: `FileInputStream.read()` sign-extends (`buffer[0]` instead of `buffer[0] & 0xFF`), so
     `DataInputStream` hit EOF on any byte >= 0x80 (joda zone files) -> `compat-ext/.../TFileInputStream.java.sed`.
+
+14. Threads, round 2. Ruby's main thread is now one long-lived TeaVM thread ("ruby-main") that takes eval
+    requests from a queue, so `Thread.main == Thread.current` and thread locals persist between evals. Locks,
+    conditions and semaphores really block (parking in `TCompatParker`), which made `Queue#pop`, `Mutex`
+    held across `sleep`, `ConditionVariable` and `Thread#wakeup` work. Finding the causes took several TeaVM
+    0.16.0 bugs and pitfalls:
+    * `ArrayBlockingQueue`'s wait handler resumes a thread without restoring `Thread.currentThread()`. It
+      resumes an interrupted waiter synchronously on the interrupter's stack, and it clears the interrupt
+      handler of the wrong thread. Fixed in `compat-ext/.../TArrayBlockingQueue.java.sed`.
+    * `Thread.sleep` resumes after an interrupt with the wrong current thread. On the JS backend,
+      `Thread.start()` leaves `currentThread` pointing at the new thread in the starter. Both are fixed in
+      `TThread.java.sed`.
+    * `Object.wait()` does not re-acquire the monitor when interrupted, so the next monitor exit throws
+      IllegalMonitorStateException. The compat locks therefore avoid `Object.wait` altogether.
+    * A compat helper class that references `TThread` must itself be named `T...`. A plain class
+      (`CompatParker`) is not run through TeaVM's classlib renaming and gets its own unrelated copy of
+      `TThread`, with a separate `currentThread`.
+    * `Semaphore.tryAcquire(Long.MAX_VALUE, ms)`, which JRuby uses for `sleep` without a timeout, overflowed
+      the deadline.
+15. Assertions: `teavm-plugin/NoAssertionsPlugin` installs TeaVM's own `AssertionRemoval` transformer. One JRuby
+    assert (`Thread.currentThread() == getNativeThread()`) had fired.
 
 ## JRuby source changes, by area (all marked `// TEAVM:`)
 
@@ -128,9 +150,10 @@ without `java.lang.management`; `RubyTime`/`RubyDate` without `java.sql`, `Calen
 `java.lang`: ExceptionInInitializerError, Process, ThreadGroup, UnsatisfiedLinkError, IllegalThreadStateException,
 ClassFormatError, UnsupportedClassVersionError; `Runtime.exec*` (throws IOException), `addShutdownHook`,
 `maxMemory`, `halt`; `Thread.State`, `getState`, `threadId`, `setContextClassLoader`, `getThreadGroup`, `dumpStack`.
-`java.util.concurrent`: locks.{Lock, ReadWriteLock, Condition, ReentrantLock, ReentrantReadWriteLock} (owner +
-hold count, never park: the page runs Ruby on one green thread at a time; a lock held by another thread is
-reported instead of blocking, which keeps all callers synchronous for TeaVM), Semaphore, ConcurrentLinkedQueue,
+`java.util.concurrent`: locks.{Lock, ReadWriteLock, Condition, ReentrantLock, ReentrantReadWriteLock}. They
+track an owner and a hold count with no atomics, because green threads only switch at suspension points.
+Contended `lock()`, `Condition.await` and `Semaphore.acquire` park in `java.lang.TCompatParker` (FIFO,
+timeouts, interrupt-safe), plus Semaphore, ConcurrentLinkedQueue,
 CopyOnWriteArraySet, atomic.AtomicReferenceArray; `Collections.unmodifiableSortedSet`.
 `java.nio.channels`: Channels (stream adapters), FileChannel/FileLock/MapMode (abstract), SelectableChannel,
 Selector, SelectionKey, SocketChannel, spi.{AbstractInterruptibleChannel, AbstractSelectableChannel,
@@ -148,10 +171,12 @@ SelectorProvider}, Interruptible/Gathering/ScatteringByteChannel, a few exceptio
 
 * No Java integration (`java_import`, proxies), no subprocesses, sockets, FFI, `IO.pipe`, `IO.select` on real fds,
   signals, `ObjectSpace.each_object` (disabled), Digest/OpenSSL/JSON/Psych/Ripper (Java exts not registered or excluded).
-* Locks never block: two Ruby threads contending for one Mutex raise instead of waiting. Thread/Fiber handoff via
-  queues works (TeaVM's ArrayBlockingQueue suspends properly).
-* Code that blocks must run through `rubyEvalAsync` (the REPL and tests do); `rubyEval` is synchronous.
-* wasm-gc: boots and runs non-blocking code; Fiber/`Enumerator#next` crash in TeaVM 0.16.0's wasm coroutine
-  runtime (`Maximum call stack size exceeded` in `org.teavm.runtime.Fiber.reversePush`).
+* Ruby threads are TeaVM green threads (cooperative). A busy loop in one thread starves the others until it
+  blocks or sleeps.
+* Code that blocks must run through `rubyEvalAsync` (the REPL and tests do it). `rubyEval` is synchronous.
+* wasm-gc boots and passes all 29 non-blocking test cases through the synchronous API. Any suspension of a
+  JRuby thread (Fiber, `Enumerator#next`, Queue, sleep, and the async eval worker itself) crashes TeaVM
+  0.16.0's wasm coroutine runtime with `Maximum call stack size exceeded` in
+  `org.teavm.runtime.Fiber.reversePush`.
 * Backtraces have file:line but every frame is labelled like a method (no `<class:...>`/`block in`), because the
   Java frames that carry that information do not exist.

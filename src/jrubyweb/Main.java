@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -24,11 +25,12 @@ import org.teavm.jso.typedarrays.Int8Array;
  * Browser entry point for JRuby compiled with TeaVM.
  *
  * JS usage (ES module output):
- *   import { main, mountZip, boot, rubyEval } from "./jruby.js";
+ *   import { main, mountZip, bootAsync, rubyEvalAsync } from "./jruby.js";
  *   main([]);                                  // sets JRuby system properties
  *   mountZip(new Int8Array(await (await fetch("stdlib.zip")).arrayBuffer()), "/jruby");
- *   boot();                                    // creates the Ruby runtime
- *   JSON.parse(rubyEval("puts 1 + 1"))         // {out, result, error}
+ *   bootAsync(json => ...);                    // creates the Ruby runtime on the "ruby-main" green thread
+ *   rubyEvalAsync("puts 1 + 1", json => ...)   // {"out", "result", "error"}, evaluated on "ruby-main"
+ * boot()/rubyEval() are synchronous variants that run on the caller's JS turn (no blocking Ruby code).
  */
 public class Main {
     public static final String HOME = "/jruby";
@@ -160,14 +162,58 @@ public class Main {
         void accept(String json);
     }
 
+    private static final class Request {
+        final String code; // null = boot only
+        final ResultCallback callback;
+
+        Request(String code, ResultCallback callback) {
+            this.code = code;
+            this.callback = callback;
+        }
+    }
+
+    private static final ArrayBlockingQueue<Request> requests = new ArrayBlockingQueue<>(1024);
+    private static Thread rubyMain;
+
     /**
-     * Evaluate on a TeaVM (green) thread. Needed for code that blocks: Fiber, Enumerator#next, Thread#join,
-     * Queue#pop, sleep... TeaVM can only suspend inside a thread, not inside a plain call from JavaScript.
+     * All asynchronous requests run, in order, on one long-lived TeaVM (green) thread, which is Ruby's main
+     * thread. Blocking Ruby code (Fiber, Enumerator#next, Thread#join, Queue#pop, Mutex, sleep) needs a thread:
+     * TeaVM can only suspend inside one, not inside a plain call from JavaScript.
      */
+    private static void ensureRubyMain() {
+        if (rubyMain != null) return;
+        rubyMain = new Thread(() -> {
+            while (true) {
+                Request request;
+                try {
+                    request = requests.take();
+                } catch (InterruptedException e) {
+                    continue;
+                }
+                String result;
+                try {
+                    result = request.code == null ? "{\"description\":" + json(boot()) + "}" : rubyEval(request.code);
+                } catch (Throwable t) {
+                    result = "{\"out\":\"\",\"result\":null,\"error\":" + json("Java " + t) + "}";
+                }
+                request.callback.accept(result);
+            }
+        }, "ruby-main");
+        rubyMain.start();
+    }
+
+    /** Boot on the Ruby main thread; the callback receives {"description": RUBY_DESCRIPTION}. */
+    @JSExport
+    public static void bootAsync(ResultCallback callback) {
+        ensureRubyMain();
+        requests.offer(new Request(null, callback));
+    }
+
+    /** Evaluate on the Ruby main thread (boots first if needed); callback receives the rubyEval JSON. */
     @JSExport
     public static void rubyEvalAsync(String code, ResultCallback callback) {
-        Thread t = new Thread(() -> callback.accept(rubyEval(code)), "ruby-eval");
-        t.start();
+        ensureRubyMain();
+        requests.offer(new Request(code, callback));
     }
 
     private static String json(String s) {

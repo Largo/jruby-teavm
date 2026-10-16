@@ -22,4 +22,17 @@
     public final TThreadGroup getThreadGroup() {
         return TThreadGroup.MAIN;
     }
+
+    // compat helpers for the patched TArrayBlockingQueue and the compat locks (see compat-ext/*.sed)
+    public static void compatSetCurrentThread(TThread thread) {
+        setCurrentThread(thread);
+    }
+
+    public static void compatLater(Runnable action) {
+        if (PlatformDetector.isLowLevel() || PlatformDetector.isWebAssemblyGC()) {
+            EventQueue.offer(action::run);
+        } else {
+            Platform.postpone(action::run);
+        }
+    }
 }

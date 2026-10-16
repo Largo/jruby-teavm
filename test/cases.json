@@ -156,5 +156,40 @@
   "name": "time zones (joda tz data)",
   "code": "t = Time.at(0).localtime('+09:00'); p t.hour; ENV['TZ'] = 'America/New_York'; p Time.at(0).hour; ENV['TZ'] = nil",
   "out": "9\n19\n"
+ },
+ {
+  "name": "Queue#pop waits for producer",
+  "code": "q = Queue.new; t = Thread.new { sleep 0.01; q << :item }; p q.pop; t.join",
+  "out": ":item\n",
+  "blocking": true
+ },
+ {
+  "name": "Mutex held across sleep",
+  "code": "m = Mutex.new; log = []; a = Thread.new { m.synchronize { log << :a1; sleep 0.02; log << :a2 } }; sleep 0.005; m.synchronize { log << :main }; a.join; p log",
+  "out": "[:a1, :a2, :main]\n",
+  "blocking": true
+ },
+ {
+  "name": "ConditionVariable",
+  "code": "m = Mutex.new; cv = ConditionVariable.new; ready = false; t = Thread.new { m.synchronize { ready = true; cv.signal } }; m.synchronize { cv.wait(m) until ready }; t.join; p ready",
+  "out": "true\n",
+  "blocking": true
+ },
+ {
+  "name": "Thread#wakeup",
+  "code": "t = Thread.new { sleep; :woke }; sleep 0.01; t.wakeup; p t.value",
+  "out": ":woke\n",
+  "blocking": true
+ },
+ {
+  "name": "Thread.main is the eval thread",
+  "code": "p Thread.main == Thread.current, Thread.current.alive?",
+  "out": "true\ntrue\n"
+ },
+ {
+  "name": "sleep with timeout",
+  "code": "t = Time.now; sleep 0.05; p (Time.now - t) >= 0.04",
+  "out": "true\n",
+  "blocking": true
  }
 ]

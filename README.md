@@ -28,24 +28,27 @@ jruby-stdlib, and the TeaVM CLI. It needs JDK 21 and python3. Heaps are capped (
 
 | File | Size | |
 |---|---|---|
-| `jruby.js` | 18.1 MB (2.8 MB gzip) | ES module, minified. Exports `main`, `mountZip`, `boot`, `rubyEval`, `rubyEvalAsync` |
+| `jruby.js` | 18.1 MB (2.8 MB gzip) | ES module, minified. Exports `main`, `mountZip`, `bootAsync`, `rubyEvalAsync`, `boot`, `rubyEval` |
 | `stdlib.zip` | 2.0 MB | kernel `.rb` files, pure-Ruby stdlib and a few bundled gems (ostruct, logger, prime, matrix, ...), jcodings tables, joda tz data |
 | `index.html` | | REPL: textarea, Run button (Ctrl+Enter), output |
 | `smoke.html` | | `smoke.html?code=...` evaluates one snippet and logs the result |
-| `wasm/` | 33.9 MB `jruby.wasm` (7.7 MB gzip) | optional, `--wasm` |
+| `wasm/` | 33.9 MB `jruby.wasm` (7.7 MB gzip) | optional (`--wasm`). Same API, page uses the synchronous calls |
 
 ## Using it from JavaScript
 
 ```js
 const jr = await import('./jruby.js');
+const call = (f, ...a) => new Promise(r => f(...a, json => r(JSON.parse(json))));
 jr.main([]);                                              // system properties for JRuby
 jr.mountZip(new Int8Array(await (await fetch('stdlib.zip')).arrayBuffer()), '/jruby');
-jr.boot();                                                // Ruby.newInstance(...), about 1 s
-jr.rubyEvalAsync('puts 1 + 1', json => console.log(JSON.parse(json)));  // {out: "2\n", result: "nil", error: null}
+await call(jr.bootAsync);                                 // {description: "jruby 10.1.2.0 (4.0.0) ..."}, about 1 s
+await call(jr.rubyEvalAsync, 'puts 1 + 1');               // {out: "2\n", result: "nil", error: null}
 ```
 
-`rubyEvalAsync` runs the code on a TeaVM green thread, which is what Fiber, `Enumerator#next`, `Thread` and
-`sleep` need. `rubyEval(code)` is the synchronous variant and only suits code that never blocks.
+`bootAsync` and `rubyEvalAsync` queue work for one long-lived TeaVM green thread, "ruby-main", which is
+Ruby's `Thread.main`. Requests run in order. Running on a thread is what lets Fiber, `Enumerator#next`,
+`Thread`, `Queue`, `Mutex`, `ConditionVariable` and `sleep` block. `boot()` and `rubyEval(code)` are
+synchronous variants that run on the caller's JS turn, for code that never blocks.
 
 ## Test output (headless Chromium 148, `test/run-tests.sh`, production `jruby.js`)
 
@@ -68,7 +71,10 @@ jr.rubyEvalAsync('puts 1 + 1', json => console.log(JSON.parse(json)));  // {out:
    libraries come from a static `BuiltinExtensions` table.
 4. **IO on TeaVM's VFS**: a RandomAccessFile-backed `FileChannel`, stream-based stdio, `Channels` and NIO
    channel types in compat. `uri:classloader:` maps onto `/jruby/classpath` in the VFS.
-5. **Launcher** `jrubyweb.Main`: sets properties, unpacks `stdlib.zip` with `java.util.zip`, boots, evaluates.
+5. **Threads**: real blocking locks, conditions and semaphores for TeaVM green threads (`TCompatParker`), plus
+   fixes for TeaVM 0.16.0 thread-identity bugs in `ArrayBlockingQueue` and `Thread`.
+6. **Launcher** `jrubyweb.Main`: sets properties, unpacks `stdlib.zip` with `java.util.zip`, then boots and
+   evaluates on the "ruby-main" thread.
 
 `NOTES.md` has the full list of patches, the error count per TeaVM round and every runtime fix.
 
@@ -77,10 +83,10 @@ jr.rubyEvalAsync('puts 1 + 1', json => console.log(JSON.parse(json)));  // {out:
 * There is no Java integration (`java_import`, Java proxies), no subprocesses, no sockets, no FFI, no `IO.pipe`
   and no signals. Digest, OpenSSL, JSON, Psych and Ripper are not included. Each of these raises
   NotImplementedError or LoadError.
-* Mutexes never block. A contended lock between two Ruby threads raises instead of waiting. Fiber and Thread
-  handoff through queues works.
+* Ruby threads are TeaVM green threads. They are cooperative: a thread switches only when it blocks or sleeps.
 * Ruby backtraces show `file:line:in 'name'` but lack the `block in` and `<class:...>` labels.
 * Production builds must use TeaVM's default optimization level. `-O 2` miscompiles a few paths.
-* wasm-gc runs non-blocking code, but Fiber and `Enumerator#next` crash inside TeaVM 0.16.0's wasm coroutine
-  runtime (`Fiber.reversePush` stack overflow). The REPL page uses the JS build.
+* wasm-gc runs all non-blocking code: 29 of 29 test cases pass through the synchronous API. Any thread
+  suspension, such as Fiber, Queue or sleep, crashes inside TeaVM 0.16.0's wasm coroutine runtime
+  (`Fiber.reversePush` stack overflow). The REPL page uses the JS build.
 * The first `require` of a big library parses Ruby source in the interpreter. `require 'erb'` takes about 0.2 s.

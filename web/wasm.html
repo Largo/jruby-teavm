@@ -3,7 +3,9 @@
 <script src="jruby.wasm-runtime.js"></script></head>
 <body><pre id="log"></pre>
 <script type="module">
-// Same API as the JS build (main, mountZip, boot, rubyEval, rubyEvalAsync), loaded from jruby.wasm.
+// Same API as the JS build, loaded from jruby.wasm. This page uses the synchronous boot()/rubyEval():
+// TeaVM 0.16.0's wasm-gc coroutine runtime overflows the stack when a JRuby thread suspends, so blocking
+// Ruby code (Fiber, Thread#join, Queue#pop, sleep) does not work in this build.
 const log = (m) => { console.log(m); document.getElementById('log').textContent += m + "\n"; };
 try {
   const t0 = performance.now();
@@ -14,7 +16,7 @@ try {
   log('mounted ' + api.mountZip(zip, '/jruby') + ' files');
   const t1 = performance.now();
   log('boot: ' + api.boot() + ' in ' + Math.round(performance.now() - t1) + ' ms');
-  window.jrubyEval = (code) => new Promise((resolve) => api.rubyEvalAsync(code, (json) => resolve(JSON.parse(json))));
+  window.jrubyEval = async (code) => JSON.parse(api.rubyEval(code));
   window.__jrubyBootMs = Math.round(performance.now() - t0);
   window.__jrubyReady = true;
   const code = new URLSearchParams(location.search).get('code') || 'puts 1 + 1';

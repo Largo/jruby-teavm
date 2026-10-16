@@ -72,8 +72,7 @@ RUBY_DESCRIPTION</textarea>
     const zip = new Int8Array(await (await fetch('stdlib.zip')).arrayBuffer());
     api.mountZip(zip, '/jruby');
     status('booting JRuby...');
-    await new Promise(r => setTimeout(r, 0));
-    const desc = api.boot();
+    const desc = JSON.parse(await new Promise((resolve) => api.bootAsync(resolve))).description;
     window.__jrubyBootMs = Math.round(performance.now() - t0);
     status(desc + ' (ready in ' + window.__jrubyBootMs + ' ms)');
     $('run').disabled = false;
