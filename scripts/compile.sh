@@ -42,7 +42,7 @@ PY
 done
 TCP=$(ls /root/workspace/jruby-teavm/shared/jars/teavm/lib/*.jar | tr '\n' :)
 javac $JFLAGS -proc:none -cp "$TCP" -d build/compat $(find compat-src build/compat-gen -name '*.java')
-echo "[0a] TeaVM compiler plugin (assertion removal)"
+echo "[0a] TeaVM compiler plugins (assertion removal; Java integration: reflection policy, Proxy classes)"
 rm -rf build/teavm-plugin && mkdir -p build/teavm-plugin/META-INF/services
 javac $JFLAGS -proc:none -cp "$TCP" -d build/teavm-plugin $(find teavm-plugin -name '*.java')
 cp teavm-plugin/META-INF/services/* build/teavm-plugin/META-INF/services/

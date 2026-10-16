@@ -11,7 +11,8 @@
 #
 # Format: one binary class name per line ('#' starts a comment). Optional words after the name restrict the
 # class's own members to those names ("new" = its constructors); its supertypes stay unrestricted.
-# Add a class: append a line, rebuild (./build.sh). Every class costs code size (its methods are compiled in).
+# Add a class: append a line, rebuild (./build.sh). Your own Java sources go under demo-src/ (any package).
+# Every class costs code size (its public methods are compiled in).
 # Not supported: java.time (not in TeaVM's class library), Ruby subclasses of Java classes (no bytecode generation).
 
 # java.lang

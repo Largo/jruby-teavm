@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -25,7 +24,7 @@ import org.teavm.extension.spi.reflection.SimpleReflectionPolicy;
  * gets a precompiled java.lang.reflect.Proxy class for the interface list that JRuby uses for Ruby
  * implementations ({@code [interface, RubyObjectHolderProxy]}): blocks, {@code Iface.impl { }} and Ruby
  * classes that include the interface. A listed class may name its own members to restrict them, e.g.
- * {@code java.lang.System currentTimeMillis getProperty} ({@code <init>} names constructors).
+ * {@code java.lang.System currentTimeMillis getProperty} ({@code new} names the constructors).
  *
  * Registered through META-INF/services/org.teavm.extension.spi.reflection.ReflectionPolicy (TeaVM loads policies
  * from its -p classpath).
