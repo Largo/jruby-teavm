@@ -56,12 +56,14 @@ public class JavaClassesPolicy extends SimpleReflectionPolicy {
     }
 
     /**
-     * Native methods of TeaVM's class library are callable through reflection only if they have a generated body
-     * (Math.sqrt: @GeneratedBy); inlined ones (Double.isNaN: @JSBody) have no function to call.
+     * Native methods of TeaVM's class library can be called through reflection only where they have a real function:
+     * on JavaScript those with a generated body (Math.sqrt: @GeneratedBy), not the inlined ones (Double.isNaN:
+     * @JSBody); on wasm-gc none (intrinsics, or imports the runtime does not provide reflectively).
      */
     private static boolean callable(IntrospectMember member) {
         return !java.lang.reflect.Modifier.isNative(member.modifiers())
-                || member.hasAnnotation(org.teavm.backend.javascript.spi.GeneratedBy.class);
+                || (JavaIntegrationPlugin.javaScript
+                        && member.hasAnnotation(org.teavm.backend.javascript.spi.GeneratedBy.class));
     }
 
     /** a listed class with a member list exposes only those members (its supertypes are unrestricted) */

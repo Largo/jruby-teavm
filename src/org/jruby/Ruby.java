@@ -1650,11 +1650,9 @@ public final class Ruby implements Constantizable {
     private void initJavaSupport(ThreadContext context) {
         // load JRuby internals, which loads Java support
         // if we can't use reflection, 'jruby' and 'java' won't work; no load.
-        // TEAVM: no reflection probe; Java integration covers the classes of the build-time list (java-classes.txt)
-        new Java().load(context.runtime, false);
+        // TEAVM: Java integration (the classes of the build-time list java-classes.txt) is not loaded at boot (~0.2 s
+        // in a browser) but by require 'java' (lib/ruby/stdlib/java.rb -> JRuby::Util.load_ext); only JRuby::Util here
         new JRubyUtilLibrary().load(context.runtime, false);
-
-        loadService.provide("java.rb");
         loadService.provide("jruby/util.rb");
     }
 

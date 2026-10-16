@@ -20,7 +20,8 @@ java.lang.Class getName getSimpleName getCanonicalName getResource getField getD
 java.lang.String
 java.lang.StringBuilder
 java.lang.Math
-java.lang.System currentTimeMillis nanoTime getProperty lineSeparator identityHashCode
+java.lang.System currentTimeMillis nanoTime getProperty lineSeparator identityHashCode out err
+java.io.PrintStream print println printf format flush
 java.lang.Integer
 java.lang.Long
 java.lang.Double

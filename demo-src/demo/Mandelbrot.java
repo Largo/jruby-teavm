@@ -15,6 +15,7 @@ public class Mandelbrot {
     private double centerX = -0.6;
     private double centerY = 0.0;
     private double span = 3.2; // width of the view in the complex plane
+    private double cellAspect = 2.0; // height/width of one cell: 2 for text output, 1 for square pixels
     private long pixelsComputed;
 
     public Mandelbrot(int width, int height) {
@@ -48,6 +49,14 @@ public class Mandelbrot {
         return pixelsComputed;
     }
 
+    public double getCellAspect() {
+        return cellAspect;
+    }
+
+    public void setCellAspect(double cellAspect) {
+        this.cellAspect = cellAspect;
+    }
+
     /** Moves the view; returns this, so calls can be chained. */
     public Mandelbrot zoom(double centerX, double centerY, double span) {
         this.centerX = centerX;
@@ -73,11 +82,11 @@ public class Mandelbrot {
         return iterations(re, im, maxIterations);
     }
 
-    /** Iteration counts of one row of the view (terminal cells are about twice as high as wide). */
+    /** Iteration counts of one row of the view (cells are cellAspect times as high as wide). */
     public int[] row(int y) {
         int[] counts = new int[width];
         double step = span / width;
-        double im = centerY + (y - height / 2.0) * step * 2;
+        double im = centerY + (y - height / 2.0) * step * cellAspect;
         for (int x = 0; x < width; x++) {
             counts[x] = iterations(centerX + (x - width / 2.0) * step, im);
         }

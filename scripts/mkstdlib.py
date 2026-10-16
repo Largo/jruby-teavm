@@ -64,6 +64,9 @@ with zipfile.ZipFile(jar) as src, zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED
             continue
         seen.add(rel)
         dst.writestr('lib/ruby/stdlib/' + rel, data); count += 1
+    # require 'java' loads JRuby's Java integration (not loaded at boot in this build, see Ruby.initJavaSupport)
+    dst.writestr('lib/ruby/stdlib/java.rb', "# browser build: JRuby's Java integration (classes of java-classes.txt)\n"
+                 "JRuby::Util.load_ext('org.jruby.javasupport.Java')\n"); count += 1
     with zipfile.ZipFile(jcodings_jar) as jc:  # jcodings tables (read by the patched ArrayReader)
         for info in jc.infolist():
             if info.filename.startswith('tables/') and not info.is_dir():

@@ -7,7 +7,7 @@
 #   ./build.sh --debug    keep TeaVM debug info + source maps, no minification (much bigger jruby.js)
 #   ./build.sh --wasm     additionally build the WebAssembly GC variant into dist/wasm/
 #
-# Output: dist/  (index.html REPL, smoke.html, jruby.js, stdlib.zip [, wasm/])
+# Output: dist/  (index.html REPL, java.html Java-interop demo, smoke.html, jruby.js, stdlib.zip [, wasm/])
 # Test:   test/run-tests.sh
 # Needs:  JDK 21, python3, and the shared inputs in /root/workspace/jruby-teavm/shared (JRuby/TeaVM jars,
 #         JRuby source checkout, TeaVM CLI wrapper, headless-Chromium harness).
@@ -73,7 +73,7 @@ else
   cp build/out-js-prod/jruby.js dist/
 fi
 [ -s dist/jruby.js ] || { echo "TeaVM failed, see build/teavm-js-*.log"; exit 1; }
-cp web/index.html web/smoke.html dist/
+cp web/index.html web/smoke.html web/java.html java-classes.txt dist/
 
 # 6. optional: WebAssembly GC -----------------------------------------------------------------------------
 if [ $WASM = 1 ]; then

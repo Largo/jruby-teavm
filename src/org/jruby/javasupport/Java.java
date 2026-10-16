@@ -947,7 +947,8 @@ public class Java implements Library {
                 if ( javaClass != null ) {
                     result = javaClass;
                 } else {
-                    if (!allowUppercasePackageNames(context)) throw nameError(context, "missing class name " + fullName, fullName);
+                    if (!allowUppercasePackageNames(context)) throw nameError(context, "missing class name " + fullName +
+                            (JavaClassRegistry.isInstalled() ? " (not in this build's java-classes.txt)" : ""), fullName); // TEAVM
 
                     // for those not hip to conventions and best practices, we'll try as a package
                     result = getJavaPackageModule(context, fullName); // NOTE result = getPackageModule(runtime, name);

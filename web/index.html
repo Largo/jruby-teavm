@@ -11,6 +11,7 @@
   main { max-width: 52rem; margin: 0 auto; }
   h1 { font-size:1.3rem; margin:0 0 .25rem; }
   p.sub { margin:0 0 1rem; color:var(--muted); }
+  a { color: var(--accent); }
   textarea, pre { width:100%; box-sizing:border-box; font:13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
     background:var(--panel); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:.6rem .7rem; }
   textarea { height: 13rem; resize: vertical; }
@@ -25,7 +26,8 @@
 <body>
 <main>
   <h1>JRuby 10.1 in your browser</h1>
-  <p class="sub">The real JRuby interpreter compiled to JavaScript with TeaVM. Ctrl+Enter runs the code.</p>
+  <p class="sub">The real JRuby interpreter compiled to JavaScript with TeaVM. Ctrl+Enter runs the code.
+    <a href="java.html">Ruby calling Java</a></p>
   <textarea id="code" spellcheck="false">class Greeter
   def initialize(name) = @name = name
   def hi = "Hello, #{@name}!"

@@ -26,6 +26,8 @@ public final class BuiltinExtensions {
             case "org.jruby.ext.bigdecimal.BigDecimalLibrary": return new org.jruby.ext.bigdecimal.BigDecimalLibrary();
             case "org.jruby.ext.monitor.MonitorLibrary": return (runtime, wrap) -> org.jruby.ext.monitor.MonitorLibrary.load(runtime);
             case "org.jruby.ext.io.nonblock.IONonBlock": return (runtime, wrap) -> org.jruby.ext.io.nonblock.IONonBlock.load(runtime);
+            // Java integration, loaded by require 'java' (lib/ruby/stdlib/java.rb in stdlib.zip)
+            case "org.jruby.javasupport.Java": return new org.jruby.javasupport.Java();
             // default gems with Java extensions, compiled from their sources (see gems-src/)
             case "org.jruby.ext.stringio.StringIOLibrary": return new org.jruby.ext.stringio.StringIOLibrary();
             case "org.jruby.ext.strscan.StringScannerLibrary": return new org.jruby.ext.strscan.StringScannerLibrary();

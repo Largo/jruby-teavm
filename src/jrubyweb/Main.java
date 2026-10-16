@@ -15,6 +15,7 @@ import java.util.zip.ZipInputStream;
 import org.jruby.Ruby;
 import org.jruby.RubyInstanceConfig;
 import org.jruby.exceptions.RaiseException;
+import org.jruby.javasupport.JavaUtil;
 import org.jruby.runtime.builtin.IRubyObject;
 import org.teavm.jso.JSExport;
 import org.teavm.jso.JSFunctor;
@@ -76,9 +77,6 @@ public class Main {
         new File("/tmp").mkdirs();
     }
 
-    @org.teavm.jso.JSBody(params = "e", script = "if (e) console.error('JSSTACK ' + e.stack);")
-    private static native void logJSStack(JSObject e);
-
     @org.teavm.jso.JSBody(script = "try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch (e) { return null; }")
     private static native String browserTimeZone();
 
@@ -128,12 +126,27 @@ public class Main {
         config.setJRubyHome(HOME);
         PrintStream out = new PrintStream(new Tee(captured, System.out), true);
         PrintStream err = new PrintStream(new Tee(captured, System.err), true);
+        System.setOut(out); // Java's System.out (java.lang.System.out.println from Ruby) goes to the output too
         config.setInput(new ByteArrayInputStream(new byte[0]));
         config.setOutput(out);
         config.setError(err);
         runtime = Ruby.newInstance(config);
+        runtime.evalScriptlet(LAZY_JAVA);
         return describe();
     }
+
+    /**
+     * JRuby's Java integration (the classes of java-classes.txt) is loaded on first use instead of at boot, where it
+     * would cost about 0.2 s: by require 'java', by the Java constant, or by Kernel#java/javax/javafx/com/org and
+     * java_import, whose stubs below are replaced by the real methods when the integration loads.
+     */
+    private static final String LAZY_JAVA = String.join("\n",
+            "Object.autoload :Java, 'java'",
+            "module Kernel",
+            "  %i[java javax javafx com org java_import].each do |name|",
+            "    define_method(name) { |*args, &block| require 'java'; __send__(name, *args, &block) }",
+            "  end",
+            "end");
 
     private static String describe() {
         return runtime.evalScriptlet("RUBY_DESCRIPTION").toString();
@@ -149,7 +162,6 @@ public class Main {
             IRubyObject value = runtime.evalScriptlet(code);
             result = value.inspect().toString();
         } catch (RaiseException e) {
-            for (Throwable c = e.getCause(); c != null && c != c.getCause(); c = c.getCause()) logJSStack(org.teavm.jso.JSExceptions.getJSException(c)); // DEBUG
             error = e.getException().getMetaClass().getName() + ": " + e.getException().message(runtime.getCurrentContext());
             try {
                 IRubyObject bt = e.getException().backtrace();
@@ -157,12 +169,22 @@ public class Main {
             } catch (Throwable ignored) {
             }
         } catch (Throwable t) {
-            error = "Java " + t;
-            logJSStack(org.teavm.jso.JSExceptions.getJSException(t)); // DEBUG
+            error = javaError(t);
         }
         runtime.getGlobalVariables().get("$stdout").callMethod(runtime.getCurrentContext(), "flush");
         String out = new String(captured.toByteArray(), StandardCharsets.UTF_8);
         return "{\"out\":" + json(out) + ",\"result\":" + json(result) + ",\"error\":" + json(error) + "}";
+    }
+
+    /** A Java exception that reached the top level, named like JRuby does: "Java::JavaLang::ArithmeticException: / by zero". */
+    private static String javaError(Throwable t) {
+        try {
+            String name = JavaUtil.convertJavaToUsableRubyObject(runtime, t).getMetaClass().getName();
+            String message = t.getMessage();
+            return message == null || message.isEmpty() ? name : name + ": " + message;
+        } catch (Throwable ignored) {
+            return "Java " + t;
+        }
     }
 
     /** Callback receiving the JSON result of {@link #rubyEvalAsync}. */
@@ -203,7 +225,6 @@ public class Main {
                 try {
                     result = request.code == null ? "{\"description\":" + json(boot()) + "}" : rubyEval(request.code);
                 } catch (Throwable t) {
-                    logJSStack(org.teavm.jso.JSExceptions.getJSException(t)); // DEBUG
                     result = "{\"out\":\"\",\"result\":null,\"error\":" + json("Java " + t) + "}";
                 }
                 request.callback.accept(result);
