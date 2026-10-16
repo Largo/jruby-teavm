@@ -5,7 +5,8 @@ Builds the zip that the page mounts at /jruby in TeaVM's in-memory file system:
   classpath/**          JRuby's kernel .rb files (core/src/main/ruby), served as uri:classloader:
   lib/ruby/stdlib/**    the pure-Ruby standard library from jruby-stdlib.jar, minus parts that cannot
                         work in a browser (rubygems, bundler, native/Java-backed libraries, tools)
-                        plus the lib/ dirs of a few pure-Ruby bundled gems (ostruct, ...)
+                        plus the lib/ dirs of a few pure-Ruby bundled gems (ostruct, ...), and java.rb, which
+                        loads JRuby's Java integration on require 'java' (it is not loaded at boot)
   jcodings/tables/*.bin the jcodings character tables (case folding, transcoders, ...)
   joda/tzdata/**        joda-time's compiled time zone database
 """

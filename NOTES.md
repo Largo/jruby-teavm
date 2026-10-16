@@ -8,14 +8,16 @@ are in `deps-patches/deps.patch`; JDK gap fillers for TeaVM are in `compat-src/`
 
 | Where | What | Why there |
 |---|---|---|
-| `jruby-teavm.patch` (86 files) | edits to JRuby core + 6 new JRuby classes + launcher | JRuby design issues (invokedynamic, runtime codegen, reflection by name, native IO) |
+| `jruby-teavm.patch` (92 files) | edits to JRuby core + 6 new JRuby classes + launcher | JRuby design issues (invokedynamic, runtime codegen, reflection by name, native IO) |
 | `jruby-teavm.prune.txt` (301 files) | deleted areas: JIT backend, JMX, embed/JSR223/OSGi, FFI, sockets, Java codegen, main, ant | not usable in a browser; deleting beats stubbing |
 | `compat-src/org/teavm/classlib/java/**` (35 classes) | missing JDK classes as TeaVM `T`-classes, plus `TCompatParker` (green-thread parking) | JDK API gaps of TeaVM; upstreamable to TeaVM |
-| `compat-ext/**.java.add` (3), `**.java.sed` (3) | members appended to TeaVM's own `TRuntime`, `TThread`, `TCollections`; bug fixes in `TFileInputStream`, `TThread`, `TArrayBlockingQueue` | missing methods on classes TeaVM has. Classes earlier on TeaVM's `-p` win (it reads class files in `-p` order), so the extended copies replace the stock ones |
+| `compat-ext/**.java.add` (8), `**.java.sed` (6) | members appended to TeaVM's own `TRuntime`, `TThread`, `TCollections`, `TClass`, `TClassLoader`, `TPackage`, `TMethod`, `TArray`; bug fixes in `TFileInputStream`, `TThread`, `TArrayBlockingQueue`, `TClass`, `TMethod`, `TConstructor` | missing methods on classes TeaVM has. Classes earlier on TeaVM's `-p` win (it reads class files in `-p` order), so the extended copies replace the stock ones |
 | `deps-patches/src` (4 files) | patched copies of `jnr.posix.JavaFileStat`, `jnr.posix.JavaLibCHelper`, `jnr.constants.ConstantSet`, `org.jcodings.util.ArrayReader` | dependency code JRuby can't fix from its side; they precede the jars on `-p` |
 | `gems-src/` | `stringio` 3.2.0 and `strscan` 3.1.8 Java sources (default gems) | their jars in jruby-stdlib have no `$POPULATOR`s; compiling them with JRuby's AnnotationBinder makes them bindable without reflection. `StringIO` drops its MethodHandle compatibility shims |
-| `teavm-plugin/` | `NoAssertionsPlugin` (TeaVM compiler plugin, `META-INF/services`) | TeaVM's `desiredAssertionStatus()` is `true`, so JRuby's `assert`s would run in the browser |
-| `web/` | REPL page, smoke page, wasm page | |
+| `teavm-plugin/` | TeaVM compiler plugins (`META-INF/services`): `NoAssertionsPlugin`, `JavaClassesPolicy` (ReflectionPolicy), `JavaIntegrationPlugin` | TeaVM's `desiredAssertionStatus()` is `true`, so JRuby's `assert`s would run in the browser; reflection metadata, Proxy classes and `getEnclosingClass` analysis for the Java integration |
+| `java-classes.txt` | the Java classes Ruby can use (JDK basics + demo) | read by `scripts/gen-registry.sh` (class registry) and `JavaClassesPolicy` (reflection) |
+| `demo-src/` | `demo.Mandelbrot`, `demo.Listener` | the custom Java class of the Java-integration demo, compiled with JRuby |
+| `web/` | REPL page, Java-interop page (`java.html`), smoke page, wasm page | |
 
 ## Build pipeline (scripts/compile.sh)
 
@@ -27,8 +29,15 @@ are in `deps-patches/deps.patch`; JDK gap fillers for TeaVM are in `compat-src/`
 5. `InvokerGenerator` writes the 2888 `$INVOKER$` classes. It is pruned from our tree together with its
    ASM-based `DumpingInvocationMethodFactory`, so it runs from the stock `jruby-base` jar placed *after* our
    classes on the classpath (build time only; our patched classes are what it inspects).
-6. `scripts/gen-registry.sh` writes `org.jruby.gen.PopulatorRegistryImpl` (switch over 136 populator names,
-   minus Java integration, Ripper and Digest) plus its `META-INF/services` entry; then the populators compile.
+6. `scripts/gen-registry.sh` writes `org.jruby.gen.PopulatorRegistryImpl` (switch over 184 populator names,
+   minus Ripper, Digest, JRubyObjectInputStream, `$CLASSPATH` and the java.time extensions) and
+   `org.jruby.gen.JavaClassRegistryImpl` (switch over the names of `java-classes.txt`, returning class literals)
+   plus their `META-INF/services` entries; then they compile.
+
+Also part of the build: step 4 compiles `demo-src/` together with JRuby; `[0a]` copies `java-classes.txt` next to
+the TeaVM plugin classes (`JavaClassesPolicy` reads it from TeaVM's `-p` classpath); `scripts/mkstdlib.py` adds
+`lib/ruby/stdlib/java.rb` (`JRuby::Util.load_ext('org.jruby.javasupport.Java')`); `scripts/teavm.sh` patches one
+line of TeaVM's JS runtime in the output (runtime fix 16).
 
 ## TeaVM analysis error rounds (JS target)
 
@@ -45,6 +54,17 @@ are in `deps-patches/deps.patch`; JDK gap fillers for TeaVM are in `compat-src/`
 
 wasm-gc afterwards: 1 error (`URLClassLoader` super class of the JRubyClassLoader family must resolve for
 wasm's static types) -> `TURLClassLoader` shape-only compat -> 0.
+
+Java integration (branch `java-integration`), JS target:
+
+| Round | Errors | What changed |
+|---|---|---|
+| J0 `Java.load` at boot, `getProxyClass`/`getInstance` restored, Java populators registered, class list + ReflectionPolicy | 14 | `MethodHandles.lookup`/`invokeExact` (reified Ruby subclasses), `ClassLoader.loadClass`/`getResource`/`registerAsParallelCapable`, `Method.isDefault`, `Class.getModule` (backport9), `Class.isAnonymousClass`, `Array.newInstance(Class, int[])`, `Package.isSealed`, `ObjectOutputStream`/`ObjectInputStream` (Marshal of Java objects) |
+| J1 compat-ext members, ConcreteJavaProxy/JavaProxy/Java.isAccessible edits | 2 | `Double.isNaN`/`isFinite` "native method has no implementation": reflectable natives |
+| J2 policy skips natives without a generated body | **0** | jruby.js 20.3 MB |
+
+wasm-gc: 3 errors (`Long.divideUnsigned` & co. "not annotated with Import": natives again) -> on wasm-gc the
+policy makes no native method reflectable (`JavaIntegrationPlugin` records the target) -> 0.
 
 ## Runtime fixes (headless Chromium), in the order they appeared
 
@@ -91,6 +111,37 @@ wasm's static types) -> `TURLClassLoader` shape-only compat -> 0.
 15. Assertions: `teavm-plugin/NoAssertionsPlugin` installs TeaVM's own `AssertionRemoval` transformer. One JRuby
     assert (`Thread.currentThread() == getNativeThread()`) had fired.
 
+Java integration (branch `java-integration`):
+
+16. Every eval failed with "Cannot read properties of undefined (reading 'length')" in `Class.getDeclaredClasses`
+    (JRuby's `MethodGatherer.installInnerClasses`): TeaVM 0.16.0's JS runtime (`$rt_reflection`) sets
+    `reflection.innerClasses` only for classes that have inner classes, unlike fields/methods -> `scripts/teavm.sh`
+    adds `innerClasses: []` to the runtime's default reflection object in the output (checked by grep).
+17. `java.lang.Math` was "missing class name java.lang..Math": TeaVM's `Class.getPackage()` names the package
+    `java.lang.` (trailing dot), JRuby builds its package modules from it -> `TClass.java.sed`.
+18. `Java::JavaLang::Class` extensions alias `get_resource`/`get_field`, so java.lang.Class itself must be
+    reflectable -> listed with a member list; `TClass.getResource` (null) and `isAnonymousClass` added.
+19. `java.util.Collections` failed: proxying the class of `Collections.EMPTY_LIST` proxies its enclosing class
+    `java.util.TemplateCollections`, whose `getName()` was null. TeaVM's dependency analysis does not model
+    `getEnclosingClass`/`getDeclaringClass`, so no name metadata was emitted -> `JavaIntegrationPlugin`
+    propagates the owner classes (not for `org.teavm.*`, see 23).
+20. `Integer.parseInt('abc')` raised TypeError "expected [java.lang.String]": TeaVM's `Method.invoke` lets the
+    target's NumberFormatException escape unwrapped, and JRuby takes an IllegalArgumentException from `invoke` for
+    an argument mismatch -> `TMethod.java.sed`/`TConstructor.java.sed` wrap in InvocationTargetException (JDK).
+21. `Comparator.impl { }` failed with "reading '$allocate2'" in the `jruby.interfaces.useProxy` path: the
+    anonymous impl class (`RubyClass.newClass`) has no allocator yet -> `JavaInterfaceTemplate` uses the
+    superclass's.
+22. Default methods called on a Ruby implementation (`comparator.reversed`) cannot work with Proxy (the Ruby
+    object is not an instance; passing the proxy would recurse through the handler) -> documented TypeError.
+23. wasm-gc: "Compiling function Fiber$PlatformObject::<init> failed": modelling `getEnclosingClass` let
+    TeaVM runtime classes (whose objects sit on the coroutine stacks) reach `Class.getDeclaredClasses` and
+    `Class.newInstance`, which linked `PlatformObject.<init>` (a JS reference type on wasm-gc) -> owners in
+    `org.teavm.*` are skipped. Then "Import teavm.currentTimeMillis requires a callable": reflective callers of
+    natives are not provided on wasm-gc -> no reflectable natives there (`Math.sqrt` works on JS only).
+24. `Java.load` at boot cost 180-190 ms (proxies for Object, Class, Field, Method, Constructor, ENV_JAVA, the
+    Ruby part) -> loaded on first use: `java.rb` in stdlib.zip, `Object.autoload :Java`, Kernel stubs in
+    `jrubyweb.Main`. Boot is back to about 3.0 s.
+
 ## JRuby source changes, by area (all marked `// TEAVM:`)
 
 **Runtime class generation / JIT (pruned)**: `compiler/*` except small interfaces (`JITCompiler` is an inert
@@ -111,7 +162,7 @@ bytecode paths removed; `CompiledScriptLoader` raises.
 
 **Ruby constructor**: no JRubyClassLoader, JMX beans, ThreadPoolExecutors (an `Executor` that starts a new
 green thread), SecurityHelper, bundler, subspawn; `POSIXFactory.getJavaPOSIX`; Prism off in `ParserManager`;
-`initJavaSupport` loads only `JRubyUtilLibrary`.
+`initJavaSupport` loads only `JRubyUtilLibrary` (Java integration loads on `require 'java'`).
 
 **Reflection by name**: `RubyModule.loadPopulatorFor` -> `PopulatorRegistry` (ServiceLoader, resolved by TeaVM
 at compile time); `BuiltinExtensions` table for `JRuby::Util.load_ext`/`LoadService.reflectedLoad`
@@ -121,8 +172,15 @@ stringio, strscan); `ClassExtensionLibrary.tryFind` returns null; `CompilerPass.
 `defineJRubyConstants` methods (`scripts/gen-constants.py`); `LoggerFactory`; `RubySignal` facade;
 `EncodingService` console charset; `SeekableByteChannelImpl` reflective fields off; `Java.trySetAccessible` false.
 
-**Java integration**: `Java.getProxyClass` raises NotImplementedError, `Java.getInstance` maps raw Java objects
-to nil, block-to-interface and Ruby-subclasses-of-Java raise; Java populators are not registered.
+**Java integration** (for the classes of `java-classes.txt`): JRuby's integration runs unchanged on TeaVM
+reflection, except: `JavaSupport.loadJavaClass` looks names up in the generated `JavaClassRegistry` (new; closed
+world, NameError hint "not in this build's java-classes.txt"); interface implementations use
+java.lang.reflect.Proxy (`jruby.interfaces.useProxy`, set by the launcher; `newProxyInterfaceImpl` passes a non-null
+loader); `RealClassGenerator`/`BlockInterfaceGenerator` stay pruned, so Ruby subclasses of Java classes raise
+TypeError in `ConcreteJavaProxy.NewMethod`; `MethodGatherer` and `Java.isAccessible` without `java.lang.Module`;
+`JavaInterfaceTemplate` allocator fallback (runtime fix 21); `JavaProxy.marshal_dump/load` raise (no Java
+serialization); `Java.load` skips `$CLASSPATH` and the java.time extensions; `BuiltinExtensions` has
+`org.jruby.javasupport.Java` for `require 'java'`.
 
 **IO**: `RandomAccessFileChannel` (new: FileChannel over RandomAccessFile) replaces `getChannel()` /
 `Files.newByteChannel(file.toPath())` in `RegularFileResource`, `NullDeviceResource`; `LoadServiceResource`
@@ -159,6 +217,10 @@ CopyOnWriteArraySet, atomic.AtomicReferenceArray; `Collections.unmodifiableSorte
 Selector, SelectionKey, SocketChannel, spi.{AbstractInterruptibleChannel, AbstractSelectableChannel,
 SelectorProvider}, Interruptible/Gathering/ScatteringByteChannel, a few exceptions. `java.io.FileDescriptor`,
 `java.net.URLClassLoader` (shape only).
+Reflection (Java integration): `Method.invoke`/`Constructor.newInstance` wrap exceptions in
+InvocationTargetException, `Method.isDefault`, `Array.newInstance(Class, int...)`, `ClassLoader.loadClass`
+(= `Class.forName`), `ClassLoader.getResource`/`Class.getResource` (null), `ClassLoader.registerAsParallelCapable`,
+`Package.isSealed`, `Class.isAnonymousClass`, `Class.getPackage()` without trailing dot.
 
 ## deps-patches
 
@@ -169,12 +231,15 @@ SelectorProvider}, Interruptible/Gathering/ScatteringByteChannel, a few exceptio
 
 ## Known gaps
 
-* No Java integration (`java_import`, proxies), no subprocesses, sockets, FFI, `IO.pipe`, `IO.select` on real fds,
-  signals, `ObjectSpace.each_object` (disabled), Digest/OpenSSL/JSON/Psych/Ripper (Java exts not registered or excluded).
+* Java integration only for the classes of `java-classes.txt` (no class loading at runtime); no Ruby subclasses
+  of Java classes; one Java interface per Ruby object; no default methods on Ruby implementations; natives of
+  TeaVM's class library partly (JS) or not (wasm-gc) reflectable; no java.time. No subprocesses, sockets, FFI,
+  `IO.pipe`, `IO.select` on real fds, signals, `ObjectSpace.each_object` (disabled), Digest/OpenSSL/JSON/Psych/Ripper
+  (Java exts not registered or excluded).
 * Ruby threads are TeaVM green threads (cooperative). A busy loop in one thread starves the others until it
   blocks or sleeps.
 * Code that blocks must run through `rubyEvalAsync` (the REPL and tests do it). `rubyEval` is synchronous.
-* wasm-gc boots and passes all 29 non-blocking test cases through the synchronous API. Any suspension of a
+* wasm-gc boots and passes all 47 non-blocking test cases (29 + 18 Java) through the synchronous API. Any suspension of a
   JRuby thread (Fiber, `Enumerator#next`, Queue, sleep, and the async eval worker itself) crashes TeaVM
   0.16.0's wasm coroutine runtime with `Maximum call stack size exceeded` in
   `org.teavm.runtime.Fiber.reversePush`.
