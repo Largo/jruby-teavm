@@ -51,8 +51,15 @@ if [ ! -d lib/runtime ] || [ $FRESH = 1 ]; then
       *) cp "$j" lib/compile/;;
     esac
   done
+  # extra Java libraries for Ruby code (java-classes.txt), e.g. Jackson: EXTRA_JARS=dir with *.jar
+  # (default: shared/jars/extra, filled by setup/fetch.sh with jackson-core 2.18.2)
+  EXTRA_JARS=${EXTRA_JARS:-$SHARED/jars/extra}
+  if [ -d "$EXTRA_JARS" ]; then cp "$EXTRA_JARS"/*.jar lib/runtime/; fi
   cp "$SHARED"/jars/teavm/lib/teavm-{jso,jso-apis,interop,classlib,platform,core}-0.16.0.jar lib/compile/
 fi
+
+# lesson lab: ZXing core 3.5.4 (Apache-2.0, Maven Central, fetched by setup/fetch.sh into shared/jars/demo-libs)
+cp -u "$SHARED"/jars/demo-libs/core-3.5.4.jar lib/runtime/
 
 # 3. javac: compat layer, dependency patches, JRuby core + launcher (+ AnnotationBinder), invokers, populators
 echo "== javac"

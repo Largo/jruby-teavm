@@ -27,6 +27,17 @@ echo "== jruby-stdlib"
 [ -s "$S"/jars/jruby/jruby-stdlib-10.1.2.0.jar ] ||
   curl -fsSL -o "$S"/jars/jruby/jruby-stdlib-10.1.2.0.jar $M/org/jruby/jruby-stdlib/10.1.2.0/jruby-stdlib-10.1.2.0.jar
 
+echo "== lesson extras: ZXing core 3.5.4, jackson-core 2.18.2 (both Apache-2.0)"
+mkdir -p "$S"/jars/demo-libs "$S"/jars/extra
+get() {  # get <dest> <maven path> <sha256>
+  [ -s "$1" ] || curl -fsSL -o "$1" "$M/$2"
+  echo "$3  $1" | sha256sum -c --quiet
+}
+get "$S"/jars/demo-libs/core-3.5.4.jar com/google/zxing/core/3.5.4/core-3.5.4.jar \
+  71de5d89341b5fcf5dd89da7f44e84d825d0e084cdf3ec77c9abe26b0f0ceb13
+get "$S"/jars/extra/jackson-core-2.18.2.jar com/fasterxml/jackson/core/jackson-core/2.18.2/jackson-core-2.18.2.jar \
+  d8054ae7c0d1c2d2f55d28e46026ebe5892881f3fab5f439233184381c3b4a1f
+
 echo "== TeaVM wasm-gc loader"
 unzip -p "$S"/jars/teavm/lib/teavm-core-0.16.0.jar org/teavm/backend/wasm/wasm-gc-runtime.min.js \
   > "$S"/jars/teavm/wasm-gc-runtime/teavm-wasm-gc-runtime.min.js
