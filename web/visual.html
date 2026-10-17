@@ -194,7 +194,8 @@ canvas.color = ok ? "#2f7d4f" : "#b3261e"
 canvas.text_align = "center"
 canvas.text("decoded back: #{result.text}", width / 2, height - 16)
 puts "QR version #{(n - 25) / 4}: #{n - 8} x #{n - 8} modules, " \\
-     "#{text.bytesize} bytes of UTF-8, error correction M"
+     "#{text.bytesize} bytes of UTF-8, " \\
+     "error correction #{hints[EncodeHintType::ERROR_CORRECTION]}"
 puts "decoded back: #{result.text}", ok ? "round trip OK" : "round trip FAILED"` },
   };
 
