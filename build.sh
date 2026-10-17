@@ -7,7 +7,8 @@
 #   ./build.sh --debug    keep TeaVM debug info + source maps, no minification (much bigger jruby.js)
 #   ./build.sh --wasm     additionally build the WebAssembly GC variant into dist/wasm/
 #
-# Output: dist/  (index.html REPL, java.html Java-interop demo, smoke.html, jruby.js, stdlib.zip [, wasm/])
+# Output: dist/  (index.html REPL, java.html Java-interop demo, visual.html JBox2D/ZXing demo, smoke.html,
+#         jruby.js, stdlib.zip [, wasm/])
 # Test:   test/run-tests.sh
 # Needs:  JDK 21, python3, and the inputs in ./shared (JRuby/TeaVM jars, JRuby source checkout, TeaVM CLI
 #         wrapper, headless-Chromium harness). Create them once with setup/fetch.sh, or point SHARED= elsewhere.
@@ -53,6 +54,9 @@ if [ ! -d lib/runtime ] || [ $FRESH = 1 ]; then
   done
   cp "$SHARED"/jars/teavm/lib/teavm-{jso,jso-apis,interop,classlib,platform,core}-0.16.0.jar lib/compile/
 fi
+# third-party Java libraries of the visual demo (web/visual.html: JBox2D, ZXing core), compiled to JS like the rest
+ls "$SHARED"/jars/demo-libs/*.jar > /dev/null 2>&1 || { echo "missing $SHARED/jars/demo-libs: run setup/fetch.sh --libs"; exit 3; }
+cp -u "$SHARED"/jars/demo-libs/*.jar lib/runtime/
 
 # 3. javac: compat layer, dependency patches, JRuby core + launcher (+ AnnotationBinder), invokers, populators
 echo "== javac"
@@ -74,7 +78,7 @@ else
   cp build/out-js-prod/jruby.js dist/
 fi
 [ -s dist/jruby.js ] || { echo "TeaVM failed, see build/teavm-js-*.log"; exit 1; }
-cp web/index.html web/smoke.html web/java.html java-classes.txt dist/
+cp web/index.html web/smoke.html web/java.html web/visual.html java-classes.txt THIRD-PARTY-NOTICES.txt dist/
 
 # 6. optional: WebAssembly GC -----------------------------------------------------------------------------
 if [ $WASM = 1 ]; then

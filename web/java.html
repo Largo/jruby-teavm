@@ -34,10 +34,10 @@
 <main>
   <h1>Ruby calling Java, in your browser</h1>
   <p class="sub">JRuby's Java integration, compiled to JavaScript with TeaVM. The Java classes of
-    <code>java-classes.txt</code> (JDK basics and a demo class) are built into <code>jruby.js</code>, and Ruby uses
+    <code>java-classes.txt</code> (JDK basics, demo classes, parts of JBox2D and ZXing) are built into <code>jruby.js</code>, and Ruby uses
     them as on the JVM: <code>java.util.ArrayList.new</code>, blocks as Java interfaces, Java exceptions,
     Java calling back into Ruby. CRuby and ruby.wasm cannot do this. Ctrl+Enter runs the code.
-    <a href="./">Plain Ruby REPL</a></p>
+    <a href="./">Plain Ruby REPL</a> &middot; <a href="visual.html">Visual demo: JBox2D physics and ZXing QR codes on a canvas</a></p>
   <div class="presets" id="presets"></div>
   <textarea id="code" spellcheck="false"></textarea>
   <div class="row"><button id="run" disabled>Run</button><span id="status">loading jruby.js...</span></div>

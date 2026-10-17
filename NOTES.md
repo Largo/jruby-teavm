@@ -11,13 +11,16 @@ are in `deps-patches/deps.patch`; JDK gap fillers for TeaVM are in `compat-src/`
 | `jruby-teavm.patch` (92 files) | edits to JRuby core + 6 new JRuby classes + launcher | JRuby design issues (invokedynamic, runtime codegen, reflection by name, native IO) |
 | `jruby-teavm.prune.txt` (301 files) | deleted areas: JIT backend, JMX, embed/JSR223/OSGi, FFI, sockets, Java codegen, main, ant | not usable in a browser; deleting beats stubbing |
 | `compat-src/org/teavm/classlib/java/**` (35 classes) | missing JDK classes as TeaVM `T`-classes, plus `TCompatParker` (green-thread parking) | JDK API gaps of TeaVM; upstreamable to TeaVM |
-| `compat-ext/**.java.add` (8), `**.java.sed` (6) | members appended to TeaVM's own `TRuntime`, `TThread`, `TCollections`, `TClass`, `TClassLoader`, `TPackage`, `TMethod`, `TArray`; bug fixes in `TFileInputStream`, `TThread`, `TArrayBlockingQueue`, `TClass`, `TMethod`, `TConstructor` | missing methods on classes TeaVM has. Classes earlier on TeaVM's `-p` win (it reads class files in `-p` order), so the extended copies replace the stock ones |
+| `compat-ext/**.java.add` (9), `**.java.sed` (7) | members appended to TeaVM's own `TRuntime`, `TThread`, `TCollections`, `TClass`, `TClassLoader`, `TPackage`, `TMethod`, `TArray`, `TCharset`; bug fixes in `TFileInputStream`, `TThread`, `TArrayBlockingQueue`, `TClass`, `TMethod`, `TConstructor`; JDK charset aliases in `TCharset` | missing methods on classes TeaVM has. Classes earlier on TeaVM's `-p` win (it reads class files in `-p` order), so the extended copies replace the stock ones |
 | `deps-patches/src` (4 files) | patched copies of `jnr.posix.JavaFileStat`, `jnr.posix.JavaLibCHelper`, `jnr.constants.ConstantSet`, `org.jcodings.util.ArrayReader` | dependency code JRuby can't fix from its side; they precede the jars on `-p` |
 | `gems-src/` | `stringio` 3.2.0 and `strscan` 3.1.8 Java sources (default gems) | their jars in jruby-stdlib have no `$POPULATOR`s; compiling them with JRuby's AnnotationBinder makes them bindable without reflection. `StringIO` drops its MethodHandle compatibility shims |
 | `teavm-plugin/` | TeaVM compiler plugins (`META-INF/services`): `NoAssertionsPlugin`, `JavaClassesPolicy` (ReflectionPolicy), `JavaIntegrationPlugin` | TeaVM's `desiredAssertionStatus()` is `true`, so JRuby's `assert`s would run in the browser; reflection metadata, Proxy classes and `getEnclosingClass` analysis for the Java integration |
-| `java-classes.txt` | the Java classes Ruby can use (JDK basics + demo) | read by `scripts/gen-registry.sh` (class registry) and `JavaClassesPolicy` (reflection) |
-| `demo-src/` | `demo.Mandelbrot`, `demo.Listener` | the custom Java class of the Java-integration demo, compiled with JRuby |
-| `web/` | REPL page, Java-interop page (`java.html`), smoke page, wasm page | |
+| `java-classes.txt` | the Java classes Ruby can use (JDK basics, demo classes, JBox2D, ZXing) | read by `scripts/gen-registry.sh` (class registry) and `JavaClassesPolicy` (reflection) |
+| `demo-src/` | `demo.Mandelbrot`, `demo.Listener`; `demo.Canvas2D` (+ `Frame`, `Click`), `demo.Page` | the custom Java classes of the Java-integration demo and of the visual demo (canvas bridge over TeaVM JSO), compiled with JRuby |
+| `setup/tools/resolve-demo-libs` | Gradle project: JBox2D 2.2.1.1 + ZXing core 3.5.4 -> `shared/jars/demo-libs` | third-party jars of the visual demo; `build.sh` copies them into `lib/runtime` (javac + TeaVM class path) |
+| `web/` | REPL page, Java-interop page (`java.html`), visual demo (`visual.html`), smoke page, wasm page | |
+| `test/screenshots.js` | Playwright script: both presets of `visual.html` -> `build/screenshots/*.png` + fps | |
+| `THIRD-PARTY-NOTICES.txt` | JBox2D (BSD-2-Clause) and ZXing (Apache-2.0) notices, copied into `dist/` | their code is compiled into `jruby.js` |
 
 ## Build pipeline (scripts/compile.sh)
 
@@ -37,7 +40,9 @@ are in `deps-patches/deps.patch`; JDK gap fillers for TeaVM are in `compat-src/`
 Also part of the build: step 4 compiles `demo-src/` together with JRuby; `[0a]` copies `java-classes.txt` next to
 the TeaVM plugin classes (`JavaClassesPolicy` reads it from TeaVM's `-p` classpath); `scripts/mkstdlib.py` adds
 `lib/ruby/stdlib/java.rb` (`JRuby::Util.load_ext('org.jruby.javasupport.Java')`); `scripts/teavm.sh` patches one
-line of TeaVM's JS runtime in the output (runtime fix 16).
+line of TeaVM's JS runtime in the output (runtime fix 16). `build.sh` copies the third-party jars of the visual demo
+(`shared/jars/demo-libs`: JBox2D, ZXing core) into `lib/runtime`, which puts them on javac's class path (for
+`demo-src/`) and on TeaVM's `-p`, next to JRuby's own dependency jars.
 
 ## TeaVM analysis error rounds (JS target)
 
@@ -65,6 +70,13 @@ Java integration (branch `java-integration`), JS target:
 
 wasm-gc: 3 errors (`Long.divideUnsigned` & co. "not annotated with Import": natives again) -> on wasm-gc the
 policy makes no native method reflectable (`JavaIntegrationPlugin` records the target) -> 0.
+
+Visual demo (branch `visual`): JBox2D 2.2.1.1 and ZXing core 3.5.4 on the class path, 27 more lines in
+`java-classes.txt` (`demo.Canvas2D` + 2 interfaces, `demo.Page`, 10 JBox2D classes, 13 ZXing classes) and the
+`TCharset` compat members (runtime fix 25): **0** errors on the first round, JS and wasm-gc. Neither library uses
+reflection, class loading or AWT. TeaVM's JS analysis took 126 to 222 s in three builds against 162 s for `main` on
+the same busy machine, i.e. no measurable cost.
+`jruby.js` grew by 472,016 bytes (20,377,404 -> 20,849,420; gzip -9: 3,112,069 -> 3,229,558, +117 KB).
 
 ## Runtime fixes (headless Chromium), in the order they appeared
 
@@ -141,6 +153,24 @@ Java integration (branch `java-integration`):
 24. `Java.load` at boot cost 180-190 ms (proxies for Object, Class, Field, Method, Constructor, ENV_JAVA, the
     Ruby part) -> loaded on first use: `java.rb` in stdlib.zip, `Object.autoload :Java`, Kernel stubs in
     `jrubyweb.Main`. Boot is back to about 3.0 s.
+
+Visual demo (branch `visual`: `web/visual.html`, `demo.Canvas2D`, JBox2D, ZXing):
+
+25. ZXing's `CharacterSetECI` registers the QR ECIs in its static initializer with `Charset.isSupported(name())`,
+    where the names are the JDK's historical ones (`UTF8`, `ISO8859_1`, `ASCII`, `UnicodeBigUnmarked`). TeaVM
+    0.16.0's `Charset` has no `isSupported`, and its registry knows the six standard charsets only by canonical name
+    (`UTF-8`). Without aliases no ECI would be registered, so `CHARACTER_SET => "UTF-8"` would produce QR codes
+    without the UTF-8 ECI (decoders then guess the charset) and the decoder would reject codes that have one
+    (`FormatException` for an unknown ECI) -> `compat-ext/.../nio/charset/TCharset.java.add` (`isSupported`,
+    alias table) + `.sed` (registers the aliases). Checked: the demo's codes carry the ECI (JVM ZXing reads the
+    screenshots with symbology identifier `]Q2`) and "Grüezi from JRuby ✓ 日本" round-trips (test case).
+26. Nothing else needed a fix. Two points that were open questions and turned out to work unchanged: JRuby adopts
+    the TeaVM green threads that call Ruby blocks (the canvas animation thread `canvas-<id>` appears in
+    `Thread.list`; a click without an animation runs its block on a short-lived thread of its own), and a
+    `requestAnimationFrame` callback (plain JS, outside any thread) can wake a parked green thread through the
+    compat `Semaphore`, whose wake-up goes through `TCompatParker` (postponed, right `Thread.currentThread()`).
+27. Running a snippet again redefines its constants (`SCALE`, `Look`), which prints "warning: already initialized
+    constant" into the output -> `visual.html` sets `$VERBOSE = nil` once after boot.
 
 ## JRuby source changes, by area (all marked `// TEAVM:`)
 
@@ -221,6 +251,8 @@ Reflection (Java integration): `Method.invoke`/`Constructor.newInstance` wrap ex
 InvocationTargetException, `Method.isDefault`, `Array.newInstance(Class, int...)`, `ClassLoader.loadClass`
 (= `Class.forName`), `ClassLoader.getResource`/`Class.getResource` (null), `ClassLoader.registerAsParallelCapable`,
 `Package.isSealed`, `Class.isAnonymousClass`, `Class.getPackage()` without trailing dot.
+`java.nio.charset` (ZXing): `Charset.isSupported`, and the JDK's aliases of the six standard charsets (`UTF8`,
+`ISO8859_1`, `latin1`, `ASCII`, `UnicodeBigUnmarked`, ...) for `Charset.forName`.
 
 ## deps-patches
 
@@ -239,9 +271,9 @@ InvocationTargetException, `Method.isDefault`, `Array.newInstance(Class, int...)
 * Ruby threads are TeaVM green threads (cooperative). A busy loop in one thread starves the others until it
   blocks or sleeps.
 * Code that blocks must run through `rubyEvalAsync` (the REPL and tests do it). `rubyEval` is synchronous.
-* wasm-gc boots and passes all 49 non-blocking test cases (29 + 20 Java) through the synchronous API. Any suspension of a
-  JRuby thread (Fiber, `Enumerator#next`, Queue, sleep, and the async eval worker itself) crashes TeaVM
-  0.16.0's wasm coroutine runtime with `Maximum call stack size exceeded` in
+* wasm-gc boots and passes all 54 non-blocking test cases (29 + 20 Java + 5 visual demo) through the synchronous API.
+  Any suspension of a JRuby thread (Fiber, `Enumerator#next`, Queue, sleep, `Canvas2D#animate`, and the async eval
+  worker itself) crashes TeaVM 0.16.0's wasm coroutine runtime with `Maximum call stack size exceeded` in
   `org.teavm.runtime.Fiber.reversePush`.
 * Backtraces have file:line but every frame is labelled like a method (no `<class:...>`/`block in`), because the
   Java frames that carry that information do not exist.

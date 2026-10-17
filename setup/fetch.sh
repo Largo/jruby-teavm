@@ -3,18 +3,29 @@
 #
 #   setup/fetch.sh            jars (Gradle, Maven Central) + JRuby sources (tag 10.1.2.0) + TeaVM classlib sources
 #   setup/fetch.sh --test     also Playwright + headless Chromium for test/run-tests.sh (needs npm)
+#   setup/fetch.sh --libs     only the demo libraries (shared/jars/demo-libs), for a ./shared made before they existed
 #
 # Needs: JDK 21, gradle, git, curl, unzip. Result (~250 MB):
 #   shared/bin/                 teavm (CLI wrapper), browser-run (headless-Chromium harness)
 #   shared/jars/jruby-base-deps jruby-base 10.1.2.0 + its runtime dependency jars
 #   shared/jars/jruby/          jruby-stdlib 10.1.2.0
 #   shared/jars/teavm/          TeaVM 0.16.0 CLI + class library jars, wasm-gc JS loader
+#   shared/jars/demo-libs/      JBox2D 2.2.1.1 + ZXing core 3.5.4 (pure-Java libraries used by web/visual.html)
 #   shared/src/jruby-10.1.2.0   JRuby sources at tag 10.1.2.0 (patched by build.sh --fresh)
 #   shared/src/teavm-0.16.0     TeaVM class library sources (compat-ext/ extends some of them)
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 S=${SHARED:-$here/shared}
 M=https://repo1.maven.org/maven2
+
+demo_libs() {
+  echo "== demo libraries: JBox2D, ZXing core (Gradle)"
+  mkdir -p "$S"/tools && cp -r "$here"/setup/tools/resolve-demo-libs "$S"/tools/
+  (cd "$S"/tools/resolve-demo-libs && gradle -q --no-daemon copyDeps)
+  ls "$S"/jars/demo-libs
+}
+if [ "${1:-}" = --libs ]; then demo_libs; exit 0; fi
+
 mkdir -p "$S"/bin "$S"/tools "$S"/jars/jruby "$S"/jars/teavm/wasm-gc-runtime "$S"/src
 cp "$here"/setup/bin/* "$S"/bin/
 cp -r "$here"/setup/tools/* "$S"/tools/
@@ -22,6 +33,7 @@ cp -r "$here"/setup/tools/* "$S"/tools/
 echo "== jruby-base + dependency jars, TeaVM CLI jars (Gradle)"
 (cd "$S"/tools/resolve-jruby-base && gradle -q --no-daemon copyDeps)
 (cd "$S"/tools/resolve-teavm && gradle -q --no-daemon copyDeps)
+demo_libs
 
 echo "== jruby-stdlib"
 [ -s "$S"/jars/jruby/jruby-stdlib-10.1.2.0.jar ] ||

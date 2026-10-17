@@ -291,5 +291,36 @@
   "name": "java: unlisted interface: clear error",
   "code": "java.util.ArrayList.new([1, 2]).removeIf { |x| x > 1 }",
   "error_re": "^TypeError: cannot implement java.util.function.Predicate in Ruby"
+ },
+ {
+  "name": "visual: JBox2D body falls, then rests",
+  "code": "java_import org.jbox2d.common.Vec2\njava_import org.jbox2d.dynamics.World\njava_import org.jbox2d.dynamics.BodyDef\njava_import org.jbox2d.dynamics.BodyType\njava_import org.jbox2d.collision.shapes.PolygonShape\ndef add_box(world, type, x, y, hw, hh)\n  d = BodyDef.new\n  d.type = type\n  d.position.set(x, y)\n  body = world.create_body(d)\n  shape = PolygonShape.new\n  shape.set_as_box(hw, hh)\n  body.create_fixture(shape, 1.0)\n  body\nend\nworld = World.new(Vec2.new(0, -10))\nadd_box(world, BodyType::STATIC, 0, 0.5, 10, 0.5)\nbox = add_box(world, BodyType::DYNAMIC, 0, 10, 0.5, 0.5)\ntag = Object.new\nbox.user_data = tag\n60.times { world.step(1.0 / 60, 8, 3) }\np box.position.y < 10, (10 - box.position.y).round(1)\n240.times { world.step(1.0 / 60, 8, 3) }\np box.position.y.round(1), box.awake?, box.user_data.equal?(tag), world.body_count",
+  "out": "true\n5.1\n1.5\nfalse\ntrue\n2\n"
+ },
+ {
+  "name": "visual: ZXing QR round trip (UTF-8)",
+  "code": "java_import com.google.zxing.BarcodeFormat\njava_import com.google.zxing.EncodeHintType\njava_import com.google.zxing.BinaryBitmap\njava_import com.google.zxing.RGBLuminanceSource\njava_import com.google.zxing.common.HybridBinarizer\njava_import com.google.zxing.qrcode.QRCodeWriter\njava_import com.google.zxing.qrcode.QRCodeReader\ntext = \"Grüezi from JRuby ✓ 日本\"\nm = QRCodeWriter.new.encode(text, BarcodeFormat::QR_CODE, 0, 0, { EncodeHintType::CHARACTER_SET => \"UTF-8\" })\nn = m.width\npx = (0...n * 2).flat_map { |y| (0...n * 2).map { |x| m.get(x / 2, y / 2) ? 0 : 0xFFFFFF } }\nr = QRCodeReader.new.decode(BinaryBitmap.new(HybridBinarizer.new(RGBLuminanceSource.new(n * 2, n * 2, px.to_java(:int)))))\np r.text == text, r.text.encoding, r.barcode_format.to_s, r.result_points.length >= 3",
+  "out": "true\n#<Encoding:UTF-8>\n\"QR_CODE\"\ntrue\n"
+ },
+ {
+  "name": "visual: ZXing ReaderException rescue",
+  "code": "blank = com.google.zxing.RGBLuminanceSource.new(40, 40, Array.new(1600, 0xFFFFFF).to_java(:int))\nbitmap = com.google.zxing.BinaryBitmap.new(com.google.zxing.common.HybridBinarizer.new(blank))\nbegin\n  com.google.zxing.qrcode.QRCodeReader.new.decode(bitmap)\nrescue com.google.zxing.ReaderException => e\n  puts \"no QR code: #{e.class}\"\nend",
+  "out": "no QR code: Java::ComGoogleZxing::NotFoundException\n"
+ },
+ {
+  "name": "visual: Canvas2D draws (pixel read back)",
+  "code": "c = Java::Demo::Canvas2D.new(\"test-canvas\")\nc.clear(\"#ffffff\")\nc.color = \"#e4572e\"\nc.fill_rect(2, 2, 6, 6).fill_circle(15, 5, 3)\nc.color = \"#29335c\"\nc.fill_polygon(10, 9, 13, 9, 10, 6)             # varargs: x1, y1, x2, y2, ...\np c.width, c.height, c.color\nputs [[4, 4], [15, 5], [10.5, 8.5], [10, 1]].map { |x, y| c.pixel(x, y).to_s(16) }.join(\" \")",
+  "out": "20\n10\n\"#29335c\"\ne4572e e4572e 29335c ffffff\n"
+ },
+ {
+  "name": "visual: Canvas2D.animate runs a block",
+  "code": "c = Java::Demo::Canvas2D.new(\"test-canvas\")\ndts = []\nc.animate { |dt| dts << dt; c.stop if dts.size == 3 }\n50.times { break if dts.size >= 3; sleep 0.02 }\nsleep 0.1\np dts.size, dts.all? { |dt| dt > 0 && dt <= 0.1 }, c.running?",
+  "out": "3\ntrue\nfalse\n",
+  "blocking": true
+ },
+ {
+  "name": "visual: Canvas2D without a canvas",
+  "code": "Java::Demo::Canvas2D.new(\"no-such-canvas\")",
+  "error_re": "^Java::JavaLang::IllegalArgumentException: no <canvas id=\"no-such-canvas\"> in the page"
  }
 ]
