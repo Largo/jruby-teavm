@@ -56,7 +56,7 @@ javac $JFLAGS -proc:none -cp "$CP" -sourcepath src -implicit:class -d build/anno
   src/org/jruby/anno/{FrameField,AnnotationBinder,JRubyMethod}.java src/org/jruby/runtime/Visibility.java \
   src/org/jruby/util/{CodegenUtils,SafePropertyAccessor}.java
 echo "[2/4] core + launcher (with AnnotationBinder)"
-find "$here/src" "$here/gems-src" "$here/demo-src" -name '*.java' > build/work/sources.txt
+find "$here/src" "$here/gems-src" "$here/demo-src" "$here/android-src" -name '*.java' > build/work/sources.txt
 ( cd build/work && javac $JFLAGS -cp "$here/build/anno:$CP" -processorpath "$here/build/anno:$CP" \
     -processor org.jruby.anno.AnnotationBinder -s "$here/build/gen-s" -implicit:none -d "$here/build/classes" @sources.txt ) \
   > build/javac.log 2>&1 || { grep -E 'error:' -A2 build/javac.log | head -150; grep -c 'error:' build/javac.log; exit 1; }
