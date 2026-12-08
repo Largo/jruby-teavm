@@ -74,3 +74,10 @@ java.math.MathContext
 # the demo class (demo-src/)
 demo.Mandelbrot
 demo.Listener
+
+# Jackson (EXTRA_JARS): streaming JSON parser
+com.fasterxml.jackson.core.JsonFactory
+com.fasterxml.jackson.core.JsonParser
+com.fasterxml.jackson.core.JsonToken
+# lesson helper (demo-src/lesson)
+lesson.Quakes

@@ -111,7 +111,7 @@ public class AnnotationBinder extends AbstractProcessor {
             String qualifiedName = cd.getQualifiedName().toString().replace('.', '$');
 
             // skip anything not related to jruby
-            if (!qualifiedName.contains("org$jruby")) {
+            if (!qualifiedName.contains("org$jruby") && !qualifiedName.startsWith("json$ext$")) { // TEAVM: + json gem ext (gems-src/json)
                 return;
             }
 

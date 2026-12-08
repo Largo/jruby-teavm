@@ -21,7 +21,7 @@ EXCLUDE_TOP = {  # top-level entries of stdlib/ to drop (file or directory, with
     'jar_install_post_install_hook', 'ffi', 'fiddle', 'openssl', 'jopenssl', 'psych', 'psych_jars', 'readline',
     'jline', 'did_you_mean', 'error_highlight', 'syntax_suggest', 'socket', 'resolv', 'open-uri', 'net', 'ipaddr',
     'mkmf', 'pty', 'expect', 'subspawn', 'libfixposix', 'ant', 'win32', 'win32ole', 'io/console', 'org',
-    'profiler', 'ripper', 'objspace', 'debug', 'digest', 'json', 'java', 'jruby/compiler', 'open3', 'random',
+    'profiler', 'ripper', 'objspace', 'debug', 'digest', 'java', 'jruby/compiler', 'open3', 'random',
 }
 BUNDLED = ('ostruct-', 'base64-', 'abbrev-', 'observer-', 'getoptlong-', 'benchmark-', 'logger-', 'prime-',
            'matrix-', 'pstore-', 'mutex_m-')
@@ -68,6 +68,9 @@ with zipfile.ZipFile(jar) as src, zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED
     # require 'java' loads JRuby's Java integration (not loaded at boot in this build, see Ruby.initJavaSupport)
     dst.writestr('lib/ruby/stdlib/java.rb', "# browser build: JRuby's Java integration (classes of java-classes.txt)\n"
                  "JRuby::Util.load_ext('org.jruby.javasupport.Java')\n"); count += 1
+    # json: its Java extension (gems-src/json/ext) is compiled into jruby.js; these stand in for parser.jar/generator.jar
+    for lib, svc in (('parser', 'ParserService'), ('generator', 'GeneratorService')):
+        dst.writestr(f'lib/ruby/stdlib/json/ext/{lib}.rb', f"JRuby::Util.load_ext('json.ext.{svc}')\n"); count += 1
     with zipfile.ZipFile(jcodings_jar) as jc:  # jcodings tables (read by the patched ArrayReader)
         for info in jc.infolist():
             if info.filename.startswith('tables/') and not info.is_dir():

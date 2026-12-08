@@ -51,6 +51,8 @@ if [ ! -d lib/runtime ] || [ $FRESH = 1 ]; then
       *) cp "$j" lib/compile/;;
     esac
   done
+  # extra Java libraries for Ruby code (java-classes.txt), e.g. Jackson: EXTRA_JARS=dir with *.jar
+  [ -n "${EXTRA_JARS:-}" ] && cp "$EXTRA_JARS"/*.jar lib/runtime/
   cp "$SHARED"/jars/teavm/lib/teavm-{jso,jso-apis,interop,classlib,platform,core}-0.16.0.jar lib/compile/
 fi
 

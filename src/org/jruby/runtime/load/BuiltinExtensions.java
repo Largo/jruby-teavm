@@ -31,6 +31,9 @@ public final class BuiltinExtensions {
             // default gems with Java extensions, compiled from their sources (see gems-src/)
             case "org.jruby.ext.stringio.StringIOLibrary": return new org.jruby.ext.stringio.StringIOLibrary();
             case "org.jruby.ext.strscan.StringScannerLibrary": return new org.jruby.ext.strscan.StringScannerLibrary();
+            // json gem 2.21.2 Java extension (gems-src/json/ext), loaded by lib/ruby/stdlib/json/ext/{parser,generator}.rb
+            case "json.ext.ParserService": return (runtime, wrap) -> { try { new json.ext.ParserService().basicLoad(runtime); } catch (java.io.IOException e) { throw runtime.newIOErrorFromException(e); } };
+            case "json.ext.GeneratorService": return (runtime, wrap) -> { try { new json.ext.GeneratorService().basicLoad(runtime); } catch (java.io.IOException e) { throw runtime.newIOErrorFromException(e); } };
             default: return null;
         }
     }
