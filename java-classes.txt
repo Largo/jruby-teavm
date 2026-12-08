@@ -74,3 +74,15 @@ java.math.MathContext
 # the demo class (demo-src/)
 demo.Mandelbrot
 demo.Listener
+
+# lesson lab (other-benefits): java.util.concurrent bits for the threads lesson
+java.util.concurrent.atomic.AtomicInteger
+java.util.concurrent.ConcurrentHashMap
+
+# ZXing core 3.5.4 (com.google.zxing:core, Apache-2.0): QR code encoder
+com.google.zxing.BarcodeFormat
+com.google.zxing.EncodeHintType
+com.google.zxing.qrcode.QRCodeWriter
+com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+com.google.zxing.common.BitMatrix
+com.google.zxing.WriterException

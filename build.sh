@@ -54,6 +54,9 @@ if [ ! -d lib/runtime ] || [ $FRESH = 1 ]; then
   cp "$SHARED"/jars/teavm/lib/teavm-{jso,jso-apis,interop,classlib,platform,core}-0.16.0.jar lib/compile/
 fi
 
+# lesson lab: ZXing core 3.5.4 (Apache-2.0, Maven Central, fetched by the visual branch into shared/jars/demo-libs)
+cp -u "$SHARED"/jars/demo-libs/core-3.5.4.jar lib/runtime/
+
 # 3. javac: compat layer, dependency patches, JRuby core + launcher (+ AnnotationBinder), invokers, populators
 echo "== javac"
 scripts/compile.sh
